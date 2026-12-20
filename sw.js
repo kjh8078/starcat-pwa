@@ -1,46 +1,57 @@
-/* 스타캣 StarCat — Service Worker (v0.3.1 오프라인 PWA 캐시)
- * 전략: 설치 시 앱 셸 전체를 캐시(precache) → 요청은 캐시 우선(stale-while-revalidate).
- * v0.2.0: 업데이트 시 waiting 상태 유지 → 앱 업데이트 배너에서 SKIP_WAITING 수신 시 즉시 활성화.
- * v0.3.1: 최종 아린(ARIN) 에셋 교체 — assets/arin/*.png 8종 · icons/icon-48.png 캐시 목록 추가.
+/* 스타캣 StarCat — Service Worker (v0.3.2 오프라인 PWA 캐시)
+ * 전략: 설치 시 앱 셸 전체를 HTTP 캐시를 건너뛰고(cache: 'reload') 새로 받아 precache → 요청은 캐시 우선(stale-while-revalidate).
+ * v0.3.2: 캐시 무효화(?v=0.3.2) 전면 적용 — ASSETS 목록을 페이지·CSS·JS가 실제로 요청하는 URL(?v=0.3.2 포함)과 1:1 일치시킴.
+ *         install에서 cache:'reload' fetch + self.skipWaiting() 즉시 호출해
+ *         옛 starcat-v0.3.1 SW의 waiting UX 때문에 새로고침을 해도 바뀌지 않던 문제를 해소한다.
+ *         activate에서 이전 starcat-* 캐시 전부 삭제 + self.clients.claim().
+ * v0.2.0: SKIP_WAITING 메시지 핸들러 유지(이전 버전 페이지와의 호환).
  * GitHub Pages 하위 경로(/repo/)에서도 동작하도록 모든 경로는 상대 경로를 쓴다. */
-var VERSION = 'starcat-v0.3.1';
+var VERSION = 'starcat-v0.3.2';
 var ASSETS = [
   './',
   './index.html',
-  './privacy.html',
-  './css/style.css',
-  './fonts/starcat-hand.woff2',
-  './assets/arin_sheet.webp',
-  './assets/arin/arin_idle.png',
-  './assets/arin/arin_wave.png',
-  './assets/arin/arin_jump.png',
-  './assets/arin/arin_happy.png',
-  './assets/arin/arin_holdstar.png',
-  './assets/arin/arin_pout.png',
-  './assets/arin/arin_sleep.png',
-  './assets/arin/arin_tutorial_badge.png',
-  './js/engine.js',
-  './js/puzzles.js',
-  './js/constellations.js',
-  './js/ads.js',
-  './js/telemetry.js',
-  './js/remote-data.js',
-  './js/app.js',
+  './privacy.html?v=0.3.2',
+  './manifest.json?v=0.3.2',
+  './css/style.css?v=0.3.2',
+  './fonts/starcat-hand.woff2?v=0.3.2',
+  './assets/arin_sheet.webp?v=0.3.2',
+  './assets/arin/arin_idle.png?v=0.3.2',
+  './assets/arin/arin_wave.png?v=0.3.2',
+  './assets/arin/arin_jump.png?v=0.3.2',
+  './assets/arin/arin_happy.png?v=0.3.2',
+  './assets/arin/arin_holdstar.png?v=0.3.2',
+  './assets/arin/arin_pout.png?v=0.3.2',
+  './assets/arin/arin_sleep.png?v=0.3.2',
+  './assets/arin/arin_tutorial_badge.png?v=0.3.2',
+  './js/engine.js?v=0.3.2',
+  './js/puzzles.js?v=0.3.2',
+  './js/constellations.js?v=0.3.2',
+  './js/ads.js?v=0.3.2',
+  './js/telemetry.js?v=0.3.2',
+  './js/remote-data.js?v=0.3.2',
+  './js/app.js?v=0.3.2',
   './data/manifest.json',
   './data/puzzles.json',
   './data/constellations.json',
-  './manifest.json',
-  './icons/icon.svg',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-maskable-512.png',
-  './icons/apple-touch-icon-180.png',
-  './icons/icon-48.png'
+  './icons/icon.svg?v=0.3.2',
+  './icons/icon-192.png?v=0.3.2',
+  './icons/icon-512.png?v=0.3.2',
+  './icons/icon-maskable-512.png?v=0.3.2',
+  './icons/apple-touch-icon-180.png?v=0.3.2',
+  './icons/icon-48.png?v=0.3.2'
 ];
 
 self.addEventListener('install', function (event) {
   event.waitUntil(
-    caches.open(VERSION).then(function (cache) { return cache.addAll(ASSETS); })
+    caches.open(VERSION).then(function (cache) {
+      // cache: 'reload' → 브라우저 HTTP 캐시(GitHub Pages max-age=600)를 건너뛰고 서버에서 새로 받는다
+      return Promise.all(ASSETS.map(function (a) {
+        return fetch(new Request(a, { cache: 'reload' })).then(function (res) {
+          if (!res || !res.ok) throw new Error('StarCat precache failed: ' + a + ' (' + (res && res.status) + ')');
+          return cache.put(a, res);
+        });
+      }));
+    }).then(function () { return self.skipWaiting(); })
   );
 });
 
@@ -54,7 +65,7 @@ self.addEventListener('message', function (event) {
 self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k !== VERSION; }).map(function (k) { return caches.delete(k); }));
+      return Promise.all(keys.filter(function (k) { return k.indexOf('starcat-') === 0 && k !== VERSION; }).map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
   );
 });

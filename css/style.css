@@ -8,7 +8,7 @@
    ══════════════════════════════════════════════════════════════ */
 @font-face {
   font-family: "StarCat Hand";
-  src: url("../fonts/starcat-hand.woff2") format("woff2");
+  src: url("../fonts/starcat-hand.woff2?v=0.3.2") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -164,8 +164,10 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 /* ───────────── 홈 ───────────── */
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .brand { display: flex; align-items: center; gap: 10px; }
-.brand-logo { width: 44px; height: 44px; border-radius: 14px; background: linear-gradient(150deg, #4a3aa8, #221a52); display: grid; place-items: center; box-shadow: 0 4px 16px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.12); }
+.brand-logo { width: 44px; height: 44px; border-radius: 14px; overflow: hidden; background: linear-gradient(150deg, #4a3aa8, #221a52); display: grid; place-items: center; box-shadow: 0 4px 16px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.12); flex: 0 0 auto; }
 .brand-logo svg { width: 30px; height: 30px; }
+/* v0.3.2: 헤더 로고 배지 — 플랫 SVG → 최종 아린 앱 아이콘(icon-48.png, 2x는 icon-192.png) */
+.brand-logo img { display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .brand h1 { margin: 0; font-family: var(--font-hand); font-weight: 400; font-size: 27px; line-height: 1.05; letter-spacing: 0; padding-top: 2px; background: linear-gradient(90deg, #fff3c4, #ffd0e8 55%, #b9a7ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .brand-sub { margin: 1px 0 0; font-family: var(--font-sans); font-size: 11.5px; color: var(--muted); letter-spacing: .005em; font-weight: 500; }
 .icon-btn {
@@ -204,7 +206,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .hero-pet:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 .hero-pet-sprite {
   display: block; width: 100%; height: 100%;
-  background-image: url("../assets/arin_sheet.webp");
+  background-image: url("../assets/arin_sheet.webp?v=0.3.2");
   background-repeat: no-repeat;
   background-size: 600% 300%;   /* 6열 × 3행 셀 선택 */
   background-position: 0% 0%;

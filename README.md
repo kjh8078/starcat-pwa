@@ -1,4 +1,4 @@
-# 🐱 스타캣 StarCat — Star Battle 두뇌 퍼즐 PWA 프로토타입 v0.3.1
+# 🐱 스타캣 StarCat — Star Battle 두뇌 퍼즐 PWA 프로토타입 v0.3.2
 
 > 별을 모아 고양이 별자리 12종을 완성하는 Star Battle(별 2개) 계열 논리 퍼즐.
 > 순수 정적 파일(HTML/CSS/JS/SVG/WOFF2) · 빌드 없음 · 오프라인 PWA.
@@ -6,6 +6,7 @@
 > ✨ v0.1.4: 홈 히어로 고양이 **아린이 살아 움직이는 스프라이트**로 — 평상시 idle 루프(별눈 깜빡임), **탭하면 손인사(waving) → 폴짝 점프(jumping) 1회 후 idle 복귀** + 작은 별가루 파티클.
 > ✨ v0.1.5: 스테이지 1 튜토리얼 시작 직전 **완성 예시 카드** — 스테이지 1 정답 배치를 그대로 미니 보드(★5·연한 ×·색깔 구역 경계)로 보여 주고, 큰 **`따라 해 보기 →`** 로 기존 발바닥 5스텝 튜토리얼 시작(작은 `건너뛰기` 링크로 일반 플레이).
 > ✨ v0.1.6: **원격 데이터 분리**(`data/*.json` + `js/remote-data.js`) 및 **초경량 지표·에러 훅**(`js/telemetry.js`).
+> ✨ **v0.3.2**: **캐시 무효화·헤더 로고 교체** — `index.html`·`css/style.css`·`js/app.js`·`manifest.json`의 모든 로컬 자산 요청에 `?v=0.3.2` 캐시 버스터 적용(스프라이트 `arin_sheet.webp`·아린 PNG 8종·아이콘·스크립트·스타일·폰트), 서비스워커 `sw.js` `starcat-v0.3.2`는 `cache: 'reload'`로 HTTP 캐시를 건너뛰어 precache하고 install에서 `skipWaiting()`·activate에서 옛 `starcat-*` 삭제+`clients.claim()`으로 새로고침만으로 즉시 교체, 홈 상단 헤더 로고 배지를 플랫 SVG에서 최종 아린 앱 아이콘(`icons/icon-48.png`, 2x `icon-192.png`)으로 교체.
 > ✨ **v0.3.1**: 공모 채택 **아린(ARIN) 최종 에셋** 적용 — 홈 히어로 스프라이트(`assets/arin_sheet.webp`, 1152×624 6×3 유지·117 KB) 교체, **PWA 앱 아이콘 5종**(512·192·maskable 512·apple 180·48) 교체, **투명 PNG 8종**(`assets/arin/`)을 튜토리얼 아바타·예시 카드·규칙/승리/하트 회복 모달·도감 안내 스트립에 반영. 기존 24판·12별자리·예시 카드·발바닥 튜토리얼·v0.3.0 하트/규칙/별가루 교환 로직 보존, `sw.js` `starcat-v0.3.1`.
 > ✨ **v0.3.0**: **하트 시스템**(최대 5 · 오답/충돌 -1 · 1~5판 면제 · 30분 자동회복 · 광고 목업 +2 · 자정 리셋, 수치 `BALANCE` 상수 분리), **초반 난이도 완화**(s01·s02 4×4 guesses1 · s03 g0 · s04·s05 g1 정답 중복 해소 · s06 g2 → s07 6×6 g4 완충), 홈 **핵심 규칙 명시**, 1→2판 안내+**자동 × 기본 ON**, wrong-star 교정 **무료**, **별가루 소비처 2종**(힌트권 20·하트 회복 30). 상세 `CHANGELOG_v0.3.0.md`.
 > ✨ **v0.2.0**:
@@ -44,7 +45,7 @@ python3 -m http.server 8080     # → http://localhost:8080
 | `js/telemetry.js` | 초경량 지표·에러 훅(`v0.2.0`) — 외부 추적 SDK 없음. `localStorage` 로컬 링버퍼(최근 120이벤트·에러 30건) + 선택형 익명 카운터 엔드포인트(`CONFIG.endpoint` 빈 값이면 전송 0) |
 | `js/ads.js` | **v0.2.0 광고 어댑터 레이어** — `AdsAdapter`(`init`/`showRewarded`/`showInterstitial`) 인터페이스 분리, 기본 `MockAdsAdapter` 목업, 단일 교체 지점(`activeAdapter`) 명시. 기존 공개 API 시그니처 유지 |
 | `js/app.js` | 화면 전환·보드 SVG 렌더·탭 모드·Undo·힌트·승리(별자리 선 순차 이어짐)·저장(localStorage)·Base64 백업/복원·10×10 확대 토글+햅틱·오늘의 퍼즐·SW 업데이트 배너·스테이지 1 튜토리얼 & 완성 예시 카드·홈 아린 스프라이트 플레이어 |
-| `manifest.json`, `sw.js`, `icons/`, `assets/` | PWA (standalone, 48/192/512/maskable 512 PNG · apple-touch 180 · v0.3.1 최종 아린 아이콘 5종, 오프라인 precache 31개 · `privacy.html` 포함 · `sw.js` VERSION `starcat-v0.3.1` · `SKIP_WAITING` 핸들러) |
+| `manifest.json`, `sw.js`, `icons/`, `assets/` | PWA (standalone, 48/192/512/maskable 512 PNG · apple-touch 180 · v0.3.1 최종 아린 아이콘 5종, 오프라인 precache 31개(?v=0.3.2 URL) · `privacy.html` 포함 · `sw.js` VERSION `starcat-v0.3.2` · install `skipWaiting()`+`cache:'reload'` · `SKIP_WAITING` 핸들러) |
 | `docs/CONTENT_SCHEMA.md` · `CHANGELOG_v0.2.0.md` | **v0.2.0** 콘텐츠 확장 스키마 설계(25~36판·10×10·12×12·일일 퍼즐·하위호환 규칙) 및 변경 기록 |
 | `tests/run_v020_checks.py` | **v0.2.0** 네트워크·브라우저 불필요 정적 검증 스크립트(`python3 tests/run_v020_checks.py`) |
 | `tools/generate_puzzles.html`, `tools/run_forge.py` | 빌드타임 퍼즐 공장(Playwright로 JS 엔진을 실행해 `js/puzzles.js` 생성·삼중 검증) |
@@ -86,8 +87,8 @@ export LD_LIBRARY_PATH=/workspace/.chrome-libs/lib
 python3 tools/run_forge.py      # 24스테이지 생성 → js/puzzles.js (유일해·규칙·연결성 삼중 검증)
 python3 tools/export_data.py    # js/*.js → data/*.json + data/manifest.json (v0.1.6 원격 데이터)
 python3 icons/build_icons.py    # 아이콘 PNG 재생성
-python3 tests/run_v030_checks.py # v0.3.1 정적+퍼즐 검증 (node 있으면 유일해·guesses 실측)
-python3 tests/run_v020_checks.py # v0.2.0 정적 검증 (구버전 기준, v0.3.1에서는 버전 항목 FAIL 예상)
+python3 tests/run_v030_checks.py # v0.3.2 정적+퍼즐 검증 (node 있으면 유일해·guesses 실측)
+python3 tests/run_v020_checks.py # v0.2.0 정적 검증 (구버전 기준, v0.3.2에서는 버전 항목 FAIL 예상)
 python3 tests/run_tests.py      # 엔진 195 + UI/PWA 152 항목 + 스크린샷 캡처
 ```
 
@@ -111,5 +112,5 @@ python3 tests/run_tests.py      # 엔진 195 + UI/PWA 152 항목 + 스크린샷 
 - **저장소**: https://github.com/kjh8078/starcat-pwa (public) · **사이트**: https://kjh8078.github.io/starcat-pwa/
 - Pages 설정: `main` 브랜치 `/` 루트. 배포 브랜치에는 런타임 파일만 올립니다 — `index.html`, `privacy.html`, `css/`, `js/`, `data/`, `icons/`(build_icons.py 제외), `fonts/`, `assets/`, `manifest.json`, `sw.js`, `README.md`.
 - 개발·검증 파일(`tools/`, `tests/`, `PLAN_2WEEK.md`, `preview_*.png`)은 배포 브랜치에 올리지 않습니다.
-- 모든 경로가 **상대 경로**(`./js/…`)라 `https://<user>.github.io/<repo>/` 하위 경로에서 그대로 동작하며, Service Worker(`sw.js`, `starcat-v0.3.1`)가 앱 셸·개인정보처리방침·손글씨 폰트·아린 스프라이트·원격 데이터까지 미리 캐시합니다.
-- 수정 후 재배포: 런타임 파일을 바꿔 커밋·푸시 → `sw.js`의 `VERSION`을 올리면 폰 캐시가 갱신되고 업데이트 배너가 표시됩니다.
+- 모든 경로가 **상대 경로**(`./js/…`)라 `https://<user>.github.io/<repo>/` 하위 경로에서 그대로 동작하며, Service Worker(`sw.js`, `starcat-v0.3.2`)가 앱 셸·개인정보처리방침·손글씨 폰트·아린 스프라이트·원격 데이터까지 미리 캐시합니다.
+- 수정 후 재배포: 런타임 파일을 바꿔 커밋·푸시 → `sw.js`의 `VERSION`을 올리고(자산 캐시 버스터 `?v=`도 함께 올림) 푸시하면, 폰이 새 `sw.js`를 확인하는 순간 `skipWaiting()`+`clients.claim()`으로 옛 캐시가 삭제되고 자동 새로고침됩니다(v0.3.2부터).
