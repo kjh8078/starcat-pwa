@@ -15,7 +15,7 @@
   var Remote = window.StarCatRemote;
   var Icons = window.StarCatIcons;
   function ico(name, cls) { return Icons ? Icons.svg(name, cls) : ''; }
-  var APP_VERSION = '0.4.0'; // v0.4.0: 하트 9 · SVG 아이콘 · BGM/SFX · 교정 자동× 복원
+  var APP_VERSION = '0.4.1'; // v0.4.1: 보드 × → 작은 냥이 발자국(자동/수동 구분) · 핵심 규칙 배지 별 대비
 
   /* ═══════════ v0.3.0 밸런스 상수 (수치 조정은 이 블록만 수정) ═══════════
    * 하트: 최대 9(고양이 목숨 9개) · 오답/충돌 확정 1회당 -1 · 1~5판 면제 · 30분마다 +1 자동회복
@@ -368,7 +368,7 @@
   function openHeartRecoveryModal(reason, pose) {
     syncHearts();
     // v0.3.1: 아린 최종 에셋 — 오답·하트 -1 직후엔 뾰로통(pout), 하트 부족으로 대기할 땐 꿀잠(sleep)
-    var heartArin = pose === 'pout' ? './assets/arin/arin_pout.png?v=0.4.0' : './assets/arin/arin_sleep.png?v=0.4.0';
+    var heartArin = pose === 'pout' ? './assets/arin/arin_pout.png?v=0.4.1' : './assets/arin/arin_sleep.png?v=0.4.1';
     var html = '<div class="modal-head"><img class="modal-arin" src="' + heartArin + '" alt="" aria-hidden="true"><h2>' + ico('heartOff') + ' 하트 회복</h2></div>' +
       '<div class="shop-wallet"><span>' + ico('heart') + ' 하트 ' + save.hearts.count + '/' + BALANCE.hearts.max + '</span><span>' + ico('sparkle') + ' 별가루 ' + save.starDust + '</span></div>' +
       '<p style="margin-top:8px" id="heart-reason"></p>' +
@@ -613,7 +613,7 @@
   function renderCollection() {
     // v0.3.1: 도감 상단 아린 안내 스트립 (12별자리 카드 렌더는 그대로)
     var html = '<div class="collection-guide">' +
-      '<img class="cg-arin" src="./assets/arin/arin_idle.png?v=0.4.0" alt="" aria-hidden="true">' +
+      '<img class="cg-arin" src="./assets/arin/arin_idle.png?v=0.4.1" alt="" aria-hidden="true">' +
       '<div class="cg-body"><b>「별을 감아 주는 아침 고양이」</b><span class="cg-sub">ARIN · The Morning Star Kitten</span>' +
       '<span>밤하늘에 사는 고양이 별자리 12종, 그 첫 번째가 아침별 고양이 아린입니다.</span>' +
       '<span>매일 새벽, 마지막까지 남은 작은 별 하나가 아린의 초승달 꼬리(달고리)에 걸려 땅으로 내려옵니다.</span>' +
@@ -703,7 +703,7 @@
     var p = getDailyPuzzle(today);
     if (!p) { note('오늘의 퍼즐을 준비하지 못했어요. 잠시 후 다시 시도해 주세요.'); return; }
     if (!heartsGate(p)) return;
-    game = { idx: -1, isDaily: true, puzzle: p, marks: new Uint8Array(p.size * p.size), undo: [], mode: 'x', hintUsed: 0, startedAt: Date.now(), elapsed: 0, solved: false, animCell: -1, hintCell: -1, xAnimCells: [], tut: null, tutPending: false, zoomed: false, penalized: {} };
+    game = { idx: -1, isDaily: true, puzzle: p, marks: new Uint8Array(p.size * p.size), autoCells: {}, undo: [], mode: 'x', hintUsed: 0, startedAt: Date.now(), elapsed: 0, solved: false, animCell: -1, hintCell: -1, xAnimCells: [], tut: null, tutPending: false, zoomed: false, penalized: {} };
     showScreen('game');
     setZoom(false);
     var zb = $('btn-zoom');
@@ -729,7 +729,7 @@
     if (!heartsGate(p)) return;
     // 스테이지 1은 아직 안 봤으면 자동 튜토리얼 / opts.tutorial 로 강제 재생 가능
     var wantTut = (opts && typeof opts.tutorial === 'boolean') ? opts.tutorial : (idx === 0 && !save.tutorialDone);
-    game = { idx: idx, isDaily: false, puzzle: p, marks: new Uint8Array(p.size * p.size), undo: [], mode: 'x', hintUsed: 0, startedAt: Date.now(), elapsed: 0, solved: false, animCell: -1, hintCell: -1, xAnimCells: [], tut: null, tutPending: !!wantTut, zoomed: false, penalized: {} };
+    game = { idx: idx, isDaily: false, puzzle: p, marks: new Uint8Array(p.size * p.size), autoCells: {}, undo: [], mode: 'x', hintUsed: 0, startedAt: Date.now(), elapsed: 0, solved: false, animCell: -1, hintCell: -1, xAnimCells: [], tut: null, tutPending: !!wantTut, zoomed: false, penalized: {} };
     showScreen('game');
     setZoom(false);
     var zb = $('btn-zoom');
@@ -798,6 +798,14 @@
     out.push('<svg viewBox="0 0 ' + fmt2(total) + ' ' + fmt2(total) + '" role="application" aria-label="스타캣 퍼즐 판">');
     out.push('<defs>' +
       '<symbol id="scStar" viewBox="-50 -50 100 100"><path d="M0,-47 L13.5,-15.5 45,-13 21,9 29,43 0,25 -29,43 -21,9 -45,-13 -13.5,-15.5 Z"/></symbol>' +
+      // v0.4.1: 작은 냥이 발자국 — 자동/수동 제외 칸 표시 (색·투명도는 CSS c-paw-auto / c-paw-manual)
+      '<symbol id="scPaw" viewBox="-36 -36 72 72"><g transform="translate(0 2) rotate(-8)">' +
+        '<path d="M0 -5.5 C6.05 -11.55 16.5 -11 21.45 -3.3 C28.05 6.05 22.55 20.35 9.9 23.65 C4.95 24.97 -4.95 24.97 -9.9 23.65 C-22.55 20.35 -28.05 6.05 -21.45 -3.3 C-16.5 -11 -6.05 -11.55 0 -5.5 Z"/>' +
+        '<ellipse cx="-25.85" cy="-14.85" rx="7.5" ry="10.1" transform="rotate(-28 -25.85 -14.85)"/>' +
+        '<ellipse cx="-9.46" cy="-28.6" rx="7.7" ry="10.3" transform="rotate(-9 -9.46 -28.6)"/>' +
+        '<ellipse cx="9.46" cy="-28.6" rx="7.7" ry="10.3" transform="rotate(9 9.46 -28.6)"/>' +
+        '<ellipse cx="25.85" cy="-14.85" rx="7.5" ry="10.1" transform="rotate(28 25.85 -14.85)"/>' +
+      '</g></symbol>' +
       '<filter id="scGlow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
       '</defs>');
     // 판 배경
@@ -875,16 +883,19 @@
         var sz = cs * 0.86;
         out.push('<use href="#scStar" class="c-star' + pop + '" x="' + fmt2(cx - sz / 2) + '" y="' + fmt2(cy - sz / 2) + '" width="' + fmt2(sz) + '" height="' + fmt2(sz) + '" filter="url(#scGlow)"/>');
       } else if (m === EMPTY) {
-        var q = cs * 0.27;
-        var xCls = 'c-x' + pop, xStyle = '';
+        // v0.4.1: × 대신 작은 냥이 발자국 — 자동(연한 라벤더/핑크) vs 수동(또렷한 크림/핑크)
+        var psz = cs * 0.38;
+        var isAutoPaw = !!(g.autoCells && g.autoCells[c]);
+        var pCls = 'c-paw ' + (isAutoPaw ? 'c-paw-auto' : 'c-paw-manual') + pop;
+        var pStyle = '';
         if (tutOn) {
-          xCls += ' tut-x';
+          pCls += ' tut-x';
           if (g.xAnimCells && g.xAnimCells.length) {
-            var xi = g.xAnimCells.indexOf(c);
-            if (xi >= 0) { xCls += ' tut-x-pop'; xStyle = ' style="animation-delay:' + (xi * 28) + 'ms"'; }
+            var pxi = g.xAnimCells.indexOf(c);
+            if (pxi >= 0) { pCls += ' tut-x-pop'; pStyle = ' style="animation-delay:' + (pxi * 28) + 'ms"'; }
           }
         }
-        out.push('<path class="' + xCls + '"' + xStyle + ' d="M' + fmt2(cx - q) + ' ' + fmt2(cy - q) + 'L' + fmt2(cx + q) + ' ' + fmt2(cy + q) + 'M' + fmt2(cx + q) + ' ' + fmt2(cy - q) + 'L' + fmt2(cx - q) + ' ' + fmt2(cy + q) + '"/>');
+        out.push('<use href="#scPaw" class="' + pCls + '"' + pStyle + ' x="' + fmt2(cx - psz / 2) + '" y="' + fmt2(cy - psz / 2) + '" width="' + fmt2(psz) + '" height="' + fmt2(psz) + '"/>');
       }
     }
     // 충돌(규칙 위반) 표시
@@ -987,6 +998,7 @@
       var r = Math.floor(i / n), cc = i % n;
       if (r === r0 || cc === c0 || p.regions[i] === reg || (Math.abs(r - r0) <= 1 && Math.abs(cc - c0) <= 1)) {
         game.marks[i] = EMPTY;
+        if (game.autoCells) game.autoCells[i] = 1; // v0.4.1: 자동 제외 발자국(연한 라벤더) 구분
         added.push(i);
       }
     }
@@ -1019,6 +1031,13 @@
     out.push('<svg viewBox="0 0 ' + total + ' ' + total + '" role="img" aria-label="스테이지 1 완성 예시 판">');
     out.push('<defs>' +
       '<symbol id="exStar" viewBox="-50 -50 100 100"><path d="M0,-47 L13.5,-15.5 45,-13 21,9 29,43 0,25 -29,43 -21,9 -45,-13 -13.5,-15.5 Z"/></symbol>' +
+      '<symbol id="exPaw" viewBox="-36 -36 72 72"><g transform="translate(0 2) rotate(-8)">' +
+        '<path d="M0 -5.5 C6.05 -11.55 16.5 -11 21.45 -3.3 C28.05 6.05 22.55 20.35 9.9 23.65 C4.95 24.97 -4.95 24.97 -9.9 23.65 C-22.55 20.35 -28.05 6.05 -21.45 -3.3 C-16.5 -11 -6.05 -11.55 0 -5.5 Z"/>' +
+        '<ellipse cx="-25.85" cy="-14.85" rx="7.5" ry="10.1" transform="rotate(-28 -25.85 -14.85)"/>' +
+        '<ellipse cx="-9.46" cy="-28.6" rx="7.7" ry="10.3" transform="rotate(-9 -9.46 -28.6)"/>' +
+        '<ellipse cx="9.46" cy="-28.6" rx="7.7" ry="10.3" transform="rotate(9 9.46 -28.6)"/>' +
+        '<ellipse cx="25.85" cy="-14.85" rx="7.5" ry="10.1" transform="rotate(28 25.85 -14.85)"/>' +
+      '</g></symbol>' +
       '<filter id="exGlow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="1.1" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
       '</defs>');
     out.push('<rect x="' + pad + '" y="' + pad + '" width="' + (n * cs) + '" height="' + (n * cs) + '" rx="2.6" fill="rgba(12,9,34,.72)"/>');
@@ -1047,8 +1066,9 @@
         var sz = cs * 0.92;
         out.push('<use class="ex-star" href="#exStar" x="' + fmt2(cx - sz / 2) + '" y="' + fmt2(cy - sz / 2) + '" width="' + fmt2(sz) + '" height="' + fmt2(sz) + '" fill="#fff0a0" stroke="rgba(90,50,0,.7)" stroke-width="6" paint-order="stroke" filter="url(#exGlow)"/>');
       } else {
-        var q = cs * 0.24;
-        out.push('<path class="ex-x" d="M' + fmt2(cx - q) + ' ' + fmt2(cy - q) + 'L' + fmt2(cx + q) + ' ' + fmt2(cy + q) + 'M' + fmt2(cx + q) + ' ' + fmt2(cy - q) + 'L' + fmt2(cx - q) + ' ' + fmt2(cy + q) + '" fill="none" stroke="#ffd0e4" stroke-opacity=".5" stroke-width="1.15" stroke-linecap="round"/>');
+        // v0.4.1: 예시 판의 제외 칸도 작은 냥이 발자국으로 통일
+        var exPaw = cs * 0.38;
+        out.push('<use href="#exPaw" x="' + fmt2(cx - exPaw / 2) + '" y="' + fmt2(cy - exPaw / 2) + '" width="' + fmt2(exPaw) + '" height="' + fmt2(exPaw) + '" fill="#d7bdf2" opacity=".55"/>');
       }
     }
     out.push('</svg>');
@@ -1058,7 +1078,7 @@
   function openTutorialExample() {
     var p = PUZZLES[0];
     var html = '<div class="example-card">' +
-      '<div class="modal-head example-head"><img class="modal-arin" src="./assets/arin/arin_wave.png?v=0.4.0" alt="" aria-hidden="true"><h2>이렇게 놓으면 성공!</h2></div>' +
+      '<div class="modal-head example-head"><img class="modal-arin" src="./assets/arin/arin_wave.png?v=0.4.1" alt="" aria-hidden="true"><h2>이렇게 놓으면 성공!</h2></div>' +
       '<div class="example-board" id="example-board">' + tutorialExampleSvg(p) + '</div>' +
       '<p class="example-lead">가로 · 세로 · 색깔 구역마다 별 1개!<br>별끼리 옆·대각선은 안 붙어요.</p>' +
       '<button type="button" class="btn primary block example-go" id="btn-example-go">따라 해 보기 →</button>' +
@@ -1109,6 +1129,7 @@
       if ((Math.abs(r - r0) <= 1 && Math.abs(cc - c0) <= 1) ||
           (rowFull && r === r0) || (colFull && cc === c0) || (regFull && p.regions[i] === reg)) {
         game.marks[i] = EMPTY;
+        if (game.autoCells) game.autoCells[i] = 1; // v0.4.1: 자동 제외 발자국 구분
         added.push(i);
       }
     }
@@ -1124,9 +1145,11 @@
         return;
       }
     }
-    var entry = { c: c, prev: game.marks[c], auto: [] };
+    // v0.4.1: 직접 찍은 ×는 수동 발자국(또렷한 크림/핑크) — 이전 자동 여부를 실행취소용으로 기억
+    var entry = { c: c, prev: game.marks[c], auto: [], prevAuto: !!(game.autoCells && game.autoCells[c]) };
     game.undo.push(entry);
     game.marks[c] = next;
+    if (game.autoCells) delete game.autoCells[c];
     game.animCell = c;
     game.hintCell = -1;
     if (next === STAR) entry.auto = applyAutoX(c);
@@ -1150,10 +1173,14 @@
     var last = game.undo.pop();
     if (!last) return;
     game.marks[last.c] = last.prev;
-    if (last.auto) last.auto.forEach(function (i) { if (game.marks[i] === EMPTY) game.marks[i] = UNKNOWN; });
+    // v0.4.1: 실행취소 복원 시 자동/수동 발자국 성격도 되돌린다
+    if (game.autoCells) {
+      if (last.prev === EMPTY && last.prevAuto) game.autoCells[last.c] = 1; else delete game.autoCells[last.c];
+    }
+    if (last.auto) last.auto.forEach(function (i) { if (game.marks[i] === EMPTY) { game.marks[i] = UNKNOWN; if (game.autoCells) delete game.autoCells[i]; } });
     // v0.4.0 교정 힌트 실행취소: 오답 별과 함께 지웠던 자동 ×를 되살린다
     if (last.restoreAuto) {
-      last.restoreAuto.forEach(function (i) { if (game.marks[i] === UNKNOWN) game.marks[i] = EMPTY; });
+      last.restoreAuto.forEach(function (i) { if (game.marks[i] === UNKNOWN) { game.marks[i] = EMPTY; if (game.autoCells) game.autoCells[i] = 1; } });
       game.undo.forEach(function (e) { if (e.c === last.c && e.correctedByHint) delete e.correctedByHint; });
     }
     game.animCell = last.c; game.hintCell = -1;
@@ -1189,9 +1216,10 @@
     if (!h) { flashToast('더 알려줄 힌트가 없어요. 거의 다 왔어요!'); return; }
     game.hintUsed++; save.stats.hints++;
     track('hint_used', { stage: game.puzzle.no, kind: h.kind || 'hint' });
-    var hEntry = { c: h.cell, prev: game.marks[h.cell], auto: [], restoreAuto: [] };
+    var hEntry = { c: h.cell, prev: game.marks[h.cell], auto: [], restoreAuto: [], prevAuto: !!(game.autoCells && game.autoCells[h.cell]) };
     game.undo.push(hEntry);
     game.marks[h.cell] = (h.action === 'place-star') ? STAR : EMPTY;
+    if (game.autoCells) delete game.autoCells[h.cell];
     if (h.action === 'place-star') hEntry.auto = applyAutoX(h.cell);
     if (h.kind === 'wrong-star') {
       // v0.4.0 버그 수정: 오답 별이 만든 자동 ×까지 함께 정리한다.
@@ -1228,7 +1256,7 @@
       Object.keys(mine).forEach(function (k) { if (!keep[k]) cand[k] = true; });
       Object.keys(cand).forEach(function (k) {
         var i = +k;
-        if (!keep[i] && i !== h.cell && game.marks[i] === EMPTY) { game.marks[i] = UNKNOWN; hEntry.restoreAuto.push(i); }
+        if (!keep[i] && i !== h.cell && game.marks[i] === EMPTY) { game.marks[i] = UNKNOWN; if (game.autoCells) delete game.autoCells[i]; hEntry.restoreAuto.push(i); }
       });
     }
     game.animCell = h.cell; game.hintCell = h.cell;
@@ -1359,7 +1387,7 @@
     var p = game.puzzle, cats = Cats.list;
     var animCat = null;
     // v0.3.1: 아린 최종 에셋 — 일반 클리어는 활짝 웃는 happy, 일일 퍼즐 완성은 점프(jump)
-    var winArin = reward.isDaily ? './assets/arin/arin_jump.png?v=0.4.0' : './assets/arin/arin_happy.png?v=0.4.0';
+    var winArin = reward.isDaily ? './assets/arin/arin_jump.png?v=0.4.1' : './assets/arin/arin_happy.png?v=0.4.1';
     var html = '<div class="modal-head win-head"><img class="modal-arin" src="' + winArin + '" alt="" aria-hidden="true">' +
       (reward.isDaily ? '<h2>' + ico('calendar') + ' 오늘의 퍼즐 완성!</h2>' : '<h2>' + ico('sparkle') + ' 별자리 완성!</h2>') + '</div>';
     if (reward.isDaily) {
@@ -1470,7 +1498,7 @@
 
   function openRulesModal() {
     var s = game ? game.puzzle.stars : 1;
-    var html = '<div class="modal-head rules-head"><img class="modal-arin sm" src="./assets/arin/arin_tutorial_badge.png?v=0.4.0" alt="" aria-hidden="true"><h2>스타캣 규칙</h2></div>' +
+    var html = '<div class="modal-head rules-head"><img class="modal-arin sm" src="./assets/arin/arin_tutorial_badge.png?v=0.4.1" alt="" aria-hidden="true"><h2>스타캣 규칙</h2></div>' +
       '<ul class="rules-list">' +
       '<li><span class="ri">' + ruleSvg('cols') + '</span><span>모든 <b>행 · 열 · 구역</b>에 별을 정확히 <b>' + s + '개</b>씩 놓아요.</span></li>' +
       '<li><span class="ri">' + ruleSvg('touch') + '</span><span>별끼리 <b>상하좌우 · 대각</b>으로 붙어 있으면 안 돼요. (주변 8칸은 모두 빈칸)</span></li>' +

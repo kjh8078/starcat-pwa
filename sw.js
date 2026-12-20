@@ -1,44 +1,44 @@
-/* 스타캣 StarCat — Service Worker (v0.4.0 오프라인 PWA 캐시)
+/* 스타캣 StarCat — Service Worker (v0.4.1 오프라인 PWA 캐시)
  * 전략: 설치 시 앱 셸 전체를 HTTP 캐시를 건너뛰고(cache: 'reload') 새로 받아 precache → 요청은 캐시 우선(stale-while-revalidate).
- * v0.3.2: 캐시 무효화(?v=0.4.0) 전면 적용 — ASSETS 목록을 페이지·CSS·JS가 실제로 요청하는 URL(?v=0.4.0 포함)과 1:1 일치시킴.
+ * v0.3.2: 캐시 무효화(?v=0.4.1) 전면 적용 — ASSETS 목록을 페이지·CSS·JS가 실제로 요청하는 URL(?v=0.4.1 포함)과 1:1 일치시킴.
  *         install에서 cache:'reload' fetch + self.skipWaiting() 즉시 호출해
  *         옛 starcat-v0.3.1 SW의 waiting UX 때문에 새로고침을 해도 바뀌지 않던 문제를 해소한다.
  *         activate에서 이전 starcat-* 캐시 전부 삭제 + self.clients.claim().
  * v0.2.0: SKIP_WAITING 메시지 핸들러 유지(이전 버전 페이지와의 호환).
  * GitHub Pages 하위 경로(/repo/)에서도 동작하도록 모든 경로는 상대 경로를 쓴다. */
-var VERSION = 'starcat-v0.4.0';
+var VERSION = 'starcat-v0.4.1';
 var ASSETS = [
   './',
   './index.html',
-  './privacy.html?v=0.4.0',
-  './manifest.json?v=0.4.0',
-  './css/style.css?v=0.4.0',
-  './fonts/starcat-hand.woff2?v=0.4.0',
-  './assets/arin_sheet.webp?v=0.4.0',
-  './assets/arin/arin_idle.png?v=0.4.0',
-  './assets/arin/arin_wave.png?v=0.4.0',
-  './assets/arin/arin_jump.png?v=0.4.0',
-  './assets/arin/arin_happy.png?v=0.4.0',
-  './assets/arin/arin_holdstar.png?v=0.4.0',
-  './assets/arin/arin_pout.png?v=0.4.0',
-  './assets/arin/arin_sleep.png?v=0.4.0',
-  './assets/arin/arin_tutorial_badge.png?v=0.4.0',
-  './js/engine.js?v=0.4.0',
-  './js/puzzles.js?v=0.4.0',
-  './js/constellations.js?v=0.4.0',
-  './js/ads.js?v=0.4.0',
-  './js/telemetry.js?v=0.4.0',
-  './js/remote-data.js?v=0.4.0',
-  './js/icons.js?v=0.4.0',
-  './js/app.js?v=0.4.0',
+  './privacy.html?v=0.4.1',
+  './manifest.json?v=0.4.1',
+  './css/style.css?v=0.4.1',
+  './fonts/starcat-hand.woff2?v=0.4.1',
+  './assets/arin_sheet.webp?v=0.4.1',
+  './assets/arin/arin_idle.png?v=0.4.1',
+  './assets/arin/arin_wave.png?v=0.4.1',
+  './assets/arin/arin_jump.png?v=0.4.1',
+  './assets/arin/arin_happy.png?v=0.4.1',
+  './assets/arin/arin_holdstar.png?v=0.4.1',
+  './assets/arin/arin_pout.png?v=0.4.1',
+  './assets/arin/arin_sleep.png?v=0.4.1',
+  './assets/arin/arin_tutorial_badge.png?v=0.4.1',
+  './js/engine.js?v=0.4.1',
+  './js/puzzles.js?v=0.4.1',
+  './js/constellations.js?v=0.4.1',
+  './js/ads.js?v=0.4.1',
+  './js/telemetry.js?v=0.4.1',
+  './js/remote-data.js?v=0.4.1',
+  './js/icons.js?v=0.4.1',
+  './js/app.js?v=0.4.1',
   './data/manifest.json',
   './data/puzzles.json',
   './data/constellations.json',
-  './icons/icon-192.png?v=0.4.0',
-  './icons/icon-512.png?v=0.4.0',
-  './icons/icon-maskable-512.png?v=0.4.0',
-  './icons/apple-touch-icon-180.png?v=0.4.0',
-  './icons/icon-48.png?v=0.4.0'
+  './icons/icon-192.png?v=0.4.1',
+  './icons/icon-512.png?v=0.4.1',
+  './icons/icon-maskable-512.png?v=0.4.1',
+  './icons/apple-touch-icon-180.png?v=0.4.1',
+  './icons/icon-48.png?v=0.4.1'
 ];
 
 self.addEventListener('install', function (event) {
