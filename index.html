@@ -5,18 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>스타캣 StarCat — 별을 모으는 고양이 두뇌 퍼즐</title>
 <meta name="description" content="Star Battle 규칙의 두뇌 퍼즐. 모든 행·열·구역에 별을 놓고 고양이 별자리 12종을 모아 보세요.">
-<meta name="theme-color" content="#1c1645">
+<meta name="theme-color" content="#26205a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="스타캣">
-<link rel="manifest" href="./manifest.json?v=0.4.1">
-<link rel="icon" href="./icons/icon-48.png?v=0.4.1" sizes="48x48" type="image/png">
-<link rel="icon" href="./icons/icon-192.png?v=0.4.1" sizes="192x192" type="image/png">
-<link rel="apple-touch-icon" href="./icons/apple-touch-icon-180.png?v=0.4.1">
-<link rel="preload" href="./fonts/starcat-hand.woff2?v=0.4.1" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="./assets/arin_sheet.webp?v=0.4.1" as="image" type="image/webp">
-<link rel="stylesheet" href="./css/style.css?v=0.4.1">
+<link rel="manifest" href="./manifest.json?v=0.5.0">
+<link rel="icon" href="./icons/icon-48.png?v=0.5.0" sizes="48x48" type="image/png">
+<link rel="icon" href="./icons/icon-192.png?v=0.5.0" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon-180.png?v=0.5.0">
+<link rel="preload" href="./fonts/starcat-hand.woff2?v=0.5.0" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./assets/arin_sheet.webp?v=0.5.0" as="image" type="image/webp">
+<link rel="stylesheet" href="./css/style.css?v=0.5.0">
 </head>
 <body>
 <div id="app" class="app">
@@ -30,123 +30,160 @@
     </div>
   </div>
 
-  <!-- ═══════════ 홈 ═══════════ -->
-  <main id="screen-home" class="screen active" aria-label="홈">
+  <!-- ═══════════ 홈 (1스크린 미니멀 + 3뷰 전환) ═══════════ -->
+  <main id="screen-home" class="screen active is-home-view" aria-label="홈">
     <div class="home-starfield" aria-hidden="true"></div>
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-logo">
-          <img src="./icons/icon-48.png?v=0.4.1" srcset="./icons/icon-48.png?v=0.4.1 1x, ./icons/icon-192.png?v=0.4.1 2x" alt="스타캣" width="44" height="44">
-        </div>
-        <div>
-          <h1>스타캣</h1>
-          <p class="brand-sub">StarCat · 별을 모으는 고양이 퍼즐</p>
-        </div>
+
+    <!-- ① 상단 초슬림 HUD (한 줄, 높이 ≤56px) -->
+    <header class="hud" id="home-hud">
+      <div class="hud-chips">
+        <button type="button" id="hearts-home" class="hud-chip hearts-hud" aria-label="하트 회복 · 별가루 교환 열기"></button>
+        <button type="button" id="hud-dust" class="hud-chip dust-chip" aria-label="별가루 교환 열기">
+          <span data-ico="sparkle"></span><span id="hud-dust-val" class="chip-num">0</span>
+        </button>
       </div>
-      <button id="btn-sound" class="icon-btn" aria-label="소리 설정" title="소리 설정"><span data-ico="sound"></span></button>
+      <div class="hud-actions">
+        <button type="button" id="btn-settings" class="icon-btn hud-btn" aria-label="설정" title="설정"><span data-ico="settings"></span></button>
+        <button type="button" id="btn-sound" class="icon-btn hud-btn" aria-label="소리 켜기/끄기" title="소리 켜기/끄기"><span data-ico="sound"></span></button>
+        <button type="button" id="btn-rules-home" class="icon-btn hud-btn rules-q-btn" aria-label="규칙 보기" title="규칙 보기">?</button>
+      </div>
     </header>
 
-    <section class="hero" aria-label="이어서 하기">
-      <div class="hero-art">
-        <!-- 뒤쪽 달·별빛 후광 -->
-        <svg class="hero-sky" viewBox="0 0 200 200" aria-hidden="true">
-          <defs>
-            <radialGradient id="heroHal" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffe27a" stop-opacity=".35"/><stop offset="1" stop-color="#ffe27a" stop-opacity="0"/></radialGradient>
-            <filter id="heroGlow"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-          </defs>
-          <circle cx="104" cy="92" r="92" fill="url(#heroHal)"/>
-          <!-- 초승달 -->
-          <path d="M156 18 A 38 38 0 1 0 188 86 A 30 30 0 1 1 156 18 Z" fill="#ffe27a" opacity=".92"/>
-          <!-- 별가루 -->
-          <g fill="#ffffff" filter="url(#heroGlow)">
-            <circle cx="26" cy="44" r="2.2"/><circle cx="50" cy="20" r="1.5"/><circle cx="180" cy="52" r="1.8"/>
-            <circle cx="20" cy="96" r="1.4"/><circle cx="170" cy="130" r="1.6"/><circle cx="40" cy="150" r="1.5"/>
-            <path d="M30 68 l1.6 3.6 3.9 .4 -2.9 2.6 .8 3.8 -3.4 -2 -3.4 2 .8 -3.8 -2.9 -2.6 3.9 -.4 Z" opacity=".85"/>
-          </g>
-          <!-- 바닥 그림자 -->
-          <ellipse cx="100" cy="187" rx="44" ry="6" fill="#0b0820" opacity=".38"/>
-        </svg>
-        <!-- 살아 움직이는 아린 (assets/arin_sheet.webp · 6열×3행 스프라이트) — 탭하면 인사해요 -->
-        <button type="button" id="hero-pet" class="hero-pet" data-pet-state="idle" aria-label="스타캣 아린 — 탭하면 인사해요" title="아린을 눌러 보세요!">
-          <span class="hero-pet-sprite" id="hero-pet-sprite" aria-hidden="true"></span>
-        </button>
-        <span class="hero-pet-fx" id="hero-pet-fx" aria-hidden="true"></span>
+    <!-- ── 뷰 1: 홈 (무스크롤 1스크린) ── -->
+    <section id="view-home" class="home-view" aria-label="홈 무대">
+      <!-- 조건부 스트릭 필 (2일 이상일 때만 표시) -->
+      <div class="home-streak-row">
+        <button type="button" id="home-streak-pill" class="streak-pill hidden" aria-label="연속 플레이 현황"></button>
       </div>
-      <div class="hero-body">
-        <p class="hero-kicker">✦ 오늘의 별자리</p>
-        <h2 class="hero-title">별을 모아 <b>고양이 별자리</b>를<br>완성해 보세요!</h2>
-        <p class="hero-desc" id="hero-desc">매 행·열·구역에 별을 정확히 놓으면 별자리 고양이가 깨어나요.</p>
-        <div class="hero-actions">
-          <button id="btn-continue" class="btn primary hero-cta">이어서 하기 <small id="continue-label">스테이지 1</small></button>
-          <button type="button" id="btn-daily" class="btn ghost hero-daily" aria-label="오늘의 퍼즐 도전">
-            <span class="hd-left"><span data-ico="calendar"></span> 오늘의 퍼즐</span>
-            <small id="daily-status">6×6 · 1★</small>
+
+      <!-- ② 중앙 밤하늘 무대 (3D 아린 + 1줄 대사 + 얇은 진행 바) -->
+      <div id="home-stage" class="home-stage">
+        <div class="hero-art">
+          <svg class="hero-sky" viewBox="0 0 220 220" aria-hidden="true">
+            <defs>
+              <radialGradient id="heroHal" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffe27a" stop-opacity=".42"/><stop offset="1" stop-color="#ffe27a" stop-opacity="0"/></radialGradient>
+              <filter id="heroGlow"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+            </defs>
+            <circle cx="110" cy="106" r="102" fill="url(#heroHal)"/>
+            <g id="hero-constellation-arc" opacity=".48"></g>
+            <!-- 초승달 -->
+            <path d="M172 22 A 40 40 0 1 0 204 92 A 31 31 0 1 1 172 22 Z" fill="#ffe27a" opacity=".95"/>
+            <!-- 별가루 -->
+            <g fill="#fff8e2" filter="url(#heroGlow)">
+              <circle cx="28" cy="48" r="2.4"/><circle cx="56" cy="22" r="1.7"/><circle cx="196" cy="58" r="2"/>
+              <circle cx="22" cy="108" r="1.6"/><circle cx="188" cy="144" r="1.8"/><circle cx="42" cy="164" r="1.7"/>
+              <path d="M32 76 l1.8 4 4.2 .5 -3.1 2.8 .9 4.1 -3.8 -2.1 -3.8 2.1 .9 -4.1 -3.1 -2.8 4.2 -.5 Z" opacity=".9"/>
+            </g>
+            <!-- 바닥 그림자 -->
+            <ellipse cx="110" cy="204" rx="50" ry="7" fill="#120e30" opacity=".46"/>
+          </svg>
+          <!-- 살아 움직이는 아린 (assets/arin_sheet.webp · 6열×3행 스프라이트) — 탭하면 인사해요 -->
+          <button type="button" id="hero-pet" class="hero-pet" data-pet-state="idle" aria-label="스타캣 아린 — 탭하면 인사해요" title="아린을 눌러 보세요!">
+            <span class="hero-pet-sprite" id="hero-pet-sprite" aria-hidden="true"></span>
           </button>
+          <span class="hero-pet-fx" id="hero-pet-fx" aria-hidden="true"></span>
+        </div>
+        <p id="home-pet-hint" class="pet-hint hidden">아린을 눌러 보세요</p>
+        <p id="home-line" class="home-line">오늘 밤 별을 모아 볼까요?</p>
+        <div id="home-progress" class="home-progress" aria-label="별지도 진행률">
+          <div class="hp-track"><div class="hp-fill" id="home-progress-fill"></div></div>
+          <span class="hp-label" id="home-progress-label">24판 중 0판 · 다음 고양이까지 2판</span>
         </div>
       </div>
-    </section>
 
-    <!-- v0.3.0 첫 화면 핵심 규칙 명시 -->
-    <section class="rules-strip" aria-label="핵심 규칙">
-      <span class="rs-tag"><span data-ico="star"></span> 핵심 규칙</span>
-      <p><b>행 · 열 · 구역</b>마다 별 <b>1개</b>(큰 판은 2개)씩! 별끼리는 <b>대각선으로도</b> 닿으면 안 돼요.</p>
-    </section>
-
-    <!-- v0.4.0 하트 HUD (고양이 목숨 9개 · 컴팩트 · 1~5판 면제) -->
-    <section class="hearts-bar" aria-label="하트">
-      <button type="button" id="hearts-home" class="hearts-hud" aria-label="하트 회복 · 별가루 교환 열기"></button>
-      <span class="hearts-note" id="hearts-home-note"></span>
-      <button type="button" id="btn-shop" class="shop-btn"><span data-ico="sparkle"></span> 별가루 교환</button>
-    </section>
-
-    <div class="stats" aria-label="내 기록">
-      <div class="stat"><b><em data-ico="flame"></em><span id="stat-streak">0</span></b><span>연속 플레이(일)</span></div>
-      <div class="stat"><b><em data-ico="paw"></em><span id="stat-cats">0</span>/12</b><span>모은 고양이</span></div>
-      <div class="stat"><b><em data-ico="sparkle"></em><span id="stat-dust">0</span></b><span>별가루</span></div>
-    </div>
-
-    <nav class="tabs" role="tablist" aria-label="메뉴">
-      <button class="tab active" role="tab" data-tab="stages" id="tab-btn-stages"><span data-ico="map"></span> 별지도 <span class="mini" id="tab-stages-count"></span></button>
-      <button class="tab" role="tab" data-tab="collection" id="tab-btn-collection"><span data-ico="cat"></span> 고양이 도감 <span class="mini" id="collection-count">0/12</span></button>
-    </nav>
-
-    <section id="tab-stages" class="tab-panel" role="tabpanel" aria-label="별지도"></section>
-    <section id="tab-collection" class="tab-panel hidden" role="tabpanel" aria-label="고양이 도감"></section>
-
-    <footer class="footnote">
-      <div class="foot-actions">
-        <button type="button" id="btn-backup" class="foot-btn"><span data-ico="save"></span> 데이터 백업 · 복원</button>
-        <a href="./privacy.html?v=0.4.1" class="foot-link">개인정보처리방침</a>
+      <!-- ③ 하단 엄지존 (황금 CTA + 오늘의 퍼즐) -->
+      <div id="home-cta" class="home-cta-zone">
+        <button type="button" id="btn-continue" class="btn primary hero-cta"><span id="continue-label">시작하기</span></button>
+        <div id="home-zero-hearts-guide" class="zero-hearts-guide hidden" aria-label="하트 없이 연습하기">
+          <span class="zhg-title">하트 없이도 할 수 있어요</span>
+          <div class="zhg-links">
+            <button type="button" class="zhg-btn" id="zhg-practice">1~5판 연습</button>
+            <button type="button" class="zhg-btn" id="zhg-daily">오늘의 퍼즐</button>
+            <button type="button" class="zhg-btn" id="zhg-collection">도감 구경</button>
+          </div>
+        </div>
+        <button type="button" id="btn-daily" class="btn ghost hero-daily" aria-label="오늘의 퍼즐 도전">
+          <span class="hd-left"><span data-ico="calendar"></span> 오늘의 퍼즐 <span class="daily-dot" id="daily-dot" aria-hidden="true"></span></span>
+          <small id="daily-status">6×6 · 1★</small>
+        </button>
       </div>
-      스타캣 프로토타입 v0.4.1 · 오프라인 PWA · 광고 SDK 미연동(테스트 모드)<br>
-      Star Battle 규칙은 누구나 자유롭게 즐길 수 있는 퍼즐 규칙입니다.
-    </footer>
+    </section>
+
+    <!-- ── 뷰 2: 별지도 (세로 스크롤) ── -->
+    <section id="view-map" class="sub-view hidden" aria-label="별지도">
+      <div class="view-head">
+        <h2><span data-ico="map"></span> 별지도</h2>
+        <div class="view-meta">
+          <span class="view-badge" id="map-progress">0/24</span>
+          <span class="view-badge streak-badge" id="map-streak"></span>
+        </div>
+      </div>
+      <div id="map-weekly-streak" class="weekly-card" aria-label="이번 주 플레이 도장"></div>
+      <div id="map-constellation-bar" class="constellation-strip" aria-label="별자리 진행 하늘"></div>
+      <div id="tab-stages"></div>
+    </section>
+
+    <!-- ── 뷰 3: 고양이 도감 (세로 스크롤) ── -->
+    <section id="view-collection" class="sub-view hidden" aria-label="고양이 도감">
+      <div class="view-head">
+        <h2><span data-ico="cat"></span> 고양이 도감</h2>
+        <span class="view-badge" id="collection-count">1/12</span>
+      </div>
+      <p class="view-sub" id="collection-next-hint"></p>
+      <div id="tab-collection"></div>
+    </section>
   </main>
+
+  <!-- 하단 고정 3탭 바 (홈 화면 전용, 게임 화면에서 숨김) -->
+  <nav id="tabbar" class="tabbar" aria-label="주 메뉴">
+    <button type="button" class="tabbar-btn active" id="tab-btn-home" data-view="home" aria-current="page">
+      <span class="tb-ico" data-ico="home"></span>
+      <span class="tb-label">홈</span>
+    </button>
+    <button type="button" class="tabbar-btn" id="tab-btn-map" data-view="map">
+      <span class="tb-ico" data-ico="map"></span>
+      <span class="tb-label">별지도</span>
+      <span class="tb-badge hidden" id="tab-badge-map"></span>
+    </button>
+    <button type="button" class="tabbar-btn" id="tab-btn-collection" data-view="collection">
+      <span class="tb-ico" data-ico="cat"></span>
+      <span class="tb-label">도감</span>
+      <span class="tb-badge" id="tab-badge-collection">1/12</span>
+      <span class="tb-dot hidden" id="tab-dot-collection" aria-hidden="true"></span>
+    </button>
+  </nav>
 
   <!-- ═══════════ 게임 ═══════════ -->
   <main id="screen-game" class="screen" aria-label="퍼즐">
     <header class="game-top">
-      <button id="btn-back" class="icon-btn" aria-label="별지도로 돌아가기">←</button>
+      <button type="button" id="btn-back" class="icon-btn" aria-label="돌아가기">←</button>
       <div class="game-title">
         <span class="g-no" id="game-stage-label">스테이지 1</span>
         <span class="pill" id="game-tier-label">아기별 · 5×5 · 1★</span>
         <span class="game-timer" id="game-timer">00:00</span>
       </div>
-      <button id="btn-rules" class="icon-btn" aria-label="규칙 보기">?</button>
+      <button type="button" id="btn-rules" class="icon-btn rules-q-btn" aria-label="규칙 보기">?</button>
     </header>
 
-    <!-- v0.3.0 게임 하트 HUD + 1→2판 안내 -->
+    <!-- 게임 하트 HUD -->
     <div class="game-hearts-row">
       <button type="button" id="hearts-game" class="hearts-hud" aria-label="하트 회복 · 별가루 교환 열기"></button>
       <span class="hearts-note" id="hearts-game-note"></span>
     </div>
-    <p id="stage-guide" class="stage-guide hidden" role="status"></p>
 
-    <!-- 스테이지 1 따라-누르기 튜토리얼 말풍선 바 (v0.3.1: 아린 최종 에셋 아바타) -->
+    <!-- 스테이지 1 따라-누르기 튜토리얼 말풍선 바 -->
     <div id="tutorial-bar" class="tut-bar hidden">
-      <img class="tut-avatar" src="./assets/arin/arin_holdstar.png?v=0.4.1" alt="" aria-hidden="true">
+      <img class="tut-avatar" src="./assets/arin/arin_holdstar.png?v=0.5.0" alt="" aria-hidden="true">
       <div id="tutorial-bubble" class="tut-bubble" role="status" aria-live="polite"></div>
       <button type="button" id="btn-tut-skip" class="tut-skip" aria-label="튜토리얼 건너뛰기">건너뛰기</button>
+    </div>
+
+    <!-- 2·3판 단계별 가이드 & 4판+ 힌트 이유 코치 바 (레이아웃 시프트 방지 높이 예약) -->
+    <div class="coach-slot" id="coach-slot">
+      <div id="coach-bar" class="coach-bar hidden" role="status" aria-live="polite">
+        <img class="coach-avatar" src="./assets/arin/arin_holdstar.png?v=0.5.0" alt="" aria-hidden="true">
+        <span id="coach-text" class="coach-text"></span>
+      </div>
     </div>
 
     <div class="game-layout">
@@ -154,6 +191,7 @@
         <div id="board-viewport" class="board-viewport">
           <div id="board" class="board" aria-label="퍼즐 판"></div>
         </div>
+        <div id="shield-fx" class="shield-fx hidden" aria-hidden="true"></div>
         <div id="toast" class="toast" role="status" aria-live="polite"></div>
       </div>
       <aside class="side">
@@ -166,7 +204,7 @@
         </div>
         <div class="dock" id="dock">
           <div class="autox-row">
-            <span class="autox-label">별을 놓으면 × 자동 표시</span>
+            <span class="autox-label">별을 놓으면 발자국 자동 표시</span>
             <button type="button" id="btn-autox" class="autox-toggle" aria-pressed="true" aria-label="자동 × 표시 켜기/끄기">자동 × <b id="autox-state">ON</b></button>
           </div>
           <div class="mode-toggle" role="group" aria-label="칸 표시 모드">
@@ -176,10 +214,28 @@
           </div>
           <div class="actions">
             <button type="button" class="act-btn" id="btn-undo" disabled>↶ 실행취소</button>
-            <button type="button" class="act-btn hint" id="btn-hint"><span data-ico="bulb"></span> 힌트 <span class="ad-chip" id="hint-chip">광고</span></button>
+            <button type="button" class="act-btn hint" id="btn-hint"><span data-ico="bulb"></span> <span id="hint-label">힌트</span> <span class="ad-chip" id="hint-chip">이유 보기</span></button>
           </div>
         </div>
-        <p class="tip" id="tap-tip">빈칸을 탭하면 ×표시 · 모드를 바꿔 ★를 놓아요. ×/★ 전환 모드는 ×→★→지우기.</p>
+        <!-- 보상 아이템 3종 슬롯 -->
+        <div id="item-bar" class="item-bar" role="group" aria-label="보상 아이템">
+          <button type="button" class="item-slot" data-item="magnifier" id="item-magnifier" title="빈 정답 칸 1곳에 ★을 밝혀요">
+            <span class="item-ico" data-ico="magnifier"></span>
+            <span class="item-name">달빛 돋보기</span>
+            <span class="item-count" id="cnt-magnifier">0</span>
+          </button>
+          <button type="button" class="item-slot" data-item="shield" id="item-shield" title="다음 실수 1회의 하트 차감과 노미스를 지켜 줘요 (6판~)">
+            <span class="item-ico" data-ico="bell"></span>
+            <span class="item-name">아린의 방울</span>
+            <span class="item-count" id="cnt-shield">0</span>
+          </button>
+          <button type="button" class="item-slot" data-item="compass" id="item-compass" title="미완성 구역 1곳에 발자국을 찍어 줘요">
+            <span class="item-ico" data-ico="compass"></span>
+            <span class="item-name">별의 나침반</span>
+            <span class="item-count" id="cnt-compass">0</span>
+          </button>
+        </div>
+        <p class="tip" id="tap-tip">빈칸을 탭하면 ×표시 · 모드를 바꿔 ★를 놓아요.</p>
       </aside>
     </div>
   </main>
@@ -187,13 +243,14 @@
   <div id="modal-root" class="modal-root hidden" aria-hidden="true"></div>
 </div>
 
-<script src="./js/engine.js?v=0.4.1"></script>
-<script src="./js/puzzles.js?v=0.4.1"></script>
-<script src="./js/constellations.js?v=0.4.1"></script>
-<script src="./js/ads.js?v=0.4.1"></script>
-<script src="./js/telemetry.js?v=0.4.1"></script>
-<script src="./js/remote-data.js?v=0.4.1"></script>
-<script src="./js/icons.js?v=0.4.1"></script>
-<script src="./js/app.js?v=0.4.1"></script>
+<script src="./js/engine.js?v=0.5.0"></script>
+<script src="./js/puzzles.js?v=0.5.0"></script>
+<script src="./js/constellations.js?v=0.5.0"></script>
+<script src="./js/ads.js?v=0.5.0"></script>
+<script src="./js/telemetry.js?v=0.5.0"></script>
+<script src="./js/remote-data.js?v=0.5.0"></script>
+<script src="./js/icons.js?v=0.5.0"></script>
+<script src="./js/bgm.js?v=0.5.0"></script>
+<script src="./js/app.js?v=0.5.0"></script>
 </body>
 </html>

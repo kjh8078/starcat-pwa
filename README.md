@@ -1,4 +1,4 @@
-# 🐱 스타캣 StarCat — Star Battle 두뇌 퍼즐 PWA 프로토타입 v0.4.1
+# 🐱 스타캣 StarCat — Star Battle 두뇌 퍼즐 PWA 프로토타입 v0.5.0
 
 > 별을 모아 고양이 별자리 12종을 완성하는 Star Battle(별 2개) 계열 논리 퍼즐.
 > 순수 정적 파일(HTML/CSS/JS/SVG/WOFF2) · 빌드 없음 · 오프라인 PWA.
@@ -6,6 +6,7 @@
 > ✨ v0.1.4: 홈 히어로 고양이 **아린이 살아 움직이는 스프라이트**로 — 평상시 idle 루프(별눈 깜빡임), **탭하면 손인사(waving) → 폴짝 점프(jumping) 1회 후 idle 복귀** + 작은 별가루 파티클.
 > ✨ v0.1.5: 스테이지 1 튜토리얼 시작 직전 **완성 예시 카드** — 스테이지 1 정답 배치를 그대로 미니 보드(★5·연한 ×·색깔 구역 경계)로 보여 주고, 큰 **`따라 해 보기 →`** 로 기존 발바닥 5스텝 튜토리얼 시작(작은 `건너뛰기` 링크로 일반 플레이).
 > ✨ v0.1.6: **원격 데이터 분리**(`data/*.json` + `js/remote-data.js`) 및 **초경량 지표·에러 훅**(`js/telemetry.js`).
+> 🌟 **v0.5.0**: 홈 1스크린 미니멀 + 하단 고정 3탭(홈·별지도·도감) · 3단 명도/고시인성 2톤 SVG 아이콘 27종 · 하트 60분/개 회복 및 자정 초기화 폐지 · 1~3판 단계별 가이드(점진 페이딩) + 2단계 힌트(이유 먼저) · 보상 아이템 3종(달빛 돋보기·아린의 방울[노미스 보호]·별의 나침반) + 상점 5종 + 주간 도장/동결권 + 일일 공유 카드 · Web Audio BGM 4테마 등파워 크로스페이드+변주(`js/bgm.js`, 0KB) · `?v=0.5.0` · `sw` `starcat-v0.5.0`. 상세 `CHANGELOG_v0.5.0.md`.
 > 🐾 **v0.4.1**: 보드 × 마크를 작은 냥이 발자국(SVG)으로 교체(자동 제외=연한 라벤더 반투명 / 수동 제외=또렷한 크림·핑크) · 홈 `핵심 규칙` 배지 별 대비 보강 · `?v=0.4.1` · `sw` `starcat-v0.4.1`. 상세 `CHANGELOG_v0.4.1.md`.
 > ✨ **v0.4.0**: 하트 9개(고양이 목숨·컴팩트 HUD) · SVG 아이콘 19종(`js/icons.js`) · BGM/SFX 합성·개별 토글 · 2판부터 ★ 배치 기본 · `×/★ 전환` 용어 · 오답 별 교정 시 자동 × 복원 버그 수정 · 첫 실행 `시작하기` · 아이콘 여백 재생성 · 아린 서사 도감 수록. 상세 `CHANGELOG_v0.4.0.md`.
 > ✨ **v0.3.2**: **캐시 무효화·헤더 로고 교체** — `index.html`·`css/style.css`·`js/app.js`·`manifest.json`의 모든 로컬 자산 요청에 `?v=0.3.2` 캐시 버스터 적용(스프라이트 `arin_sheet.webp`·아린 PNG 8종·아이콘·스크립트·스타일·폰트), 서비스워커 `sw.js` `starcat-v0.3.2`는 `cache: 'reload'`로 HTTP 캐시를 건너뛰어 precache하고 install에서 `skipWaiting()`·activate에서 옛 `starcat-*` 삭제+`clients.claim()`으로 새로고침만으로 즉시 교체, 홈 상단 헤더 로고 배지를 플랫 SVG에서 최종 아린 앱 아이콘(`icons/icon-48.png`, 2x `icon-192.png`)으로 교체.
@@ -46,7 +47,8 @@ python3 -m http.server 8080     # → http://localhost:8080
 | `js/remote-data.js` | **v0.2.0 원격 데이터 로더** — 버전 단조 증가(`cmpVer > 0`)만 적용, `online` 이벤트 재확인, 게임 중 적용 보류(홈 복귀/다음 스테이지 진입 시 반영), 실패·오프라인 시 로컬 번들 폴백 |
 | `js/telemetry.js` | 초경량 지표·에러 훅(`v0.2.0`) — 외부 추적 SDK 없음. `localStorage` 로컬 링버퍼(최근 120이벤트·에러 30건) + 선택형 익명 카운터 엔드포인트(`CONFIG.endpoint` 빈 값이면 전송 0) |
 | `js/ads.js` | **v0.2.0 광고 어댑터 레이어** — `AdsAdapter`(`init`/`showRewarded`/`showInterstitial`) 인터페이스 분리, 기본 `MockAdsAdapter` 목업, 단일 교체 지점(`activeAdapter`) 명시. 기존 공개 API 시그니처 유지 |
-| `js/app.js` | 화면 전환·보드 SVG 렌더·탭 모드·Undo·힌트·승리(별자리 선 순차 이어짐)·저장(localStorage)·Base64 백업/복원·10×10 확대 토글+햅틱·오늘의 퍼즐·SW 업데이트 배너·스테이지 1 튜토리얼 & 완성 예시 카드·홈 아린 스프라이트 플레이어 |
+| `js/bgm.js` | **v0.5.0 Web Audio 4테마 BGM + SFX 엔진**(0KB) — 새벽별 오르골·초승달 자장가·은하수 차임·고양이 낮잠 패드, 32스텝+생성 변주, 2.5초 겹치는 등파워 크로스페이드, 테마별 게인 보정, 순간 덕킹, 수동 선택 우선, 숨김 탭 정지+리싱크, `bell`/`bellBreak` SFX |
+| `js/app.js` | 화면 전환·홈 1스크린 3탭·설정 모달·보드 SVG 렌더·단계별 가이드(1~3판)·2단계 힌트·보상 아이템 3종·주간 스트릭+동결권·일일 공유·Undo·승리·저장(`starcat.save.v1` 하위 호환)·Base64 백업/복원·확대 토글·SW 업데이트 배너 |
 | `manifest.json`, `sw.js`, `icons/`, `assets/` | PWA (standalone, 48/192/512/maskable 512 PNG · apple-touch 180 · v0.3.1 최종 아린 아이콘 5종, 오프라인 precache 31개(?v=0.3.2 URL) · `privacy.html` 포함 · `sw.js` VERSION `starcat-v0.3.2` · install `skipWaiting()`+`cache:'reload'` · `SKIP_WAITING` 핸들러) |
 | `docs/CONTENT_SCHEMA.md` · `CHANGELOG_v0.2.0.md` | **v0.2.0** 콘텐츠 확장 스키마 설계(25~36판·10×10·12×12·일일 퍼즐·하위호환 규칙) 및 변경 기록 |
 | `tests/run_v020_checks.py` | **v0.2.0** 네트워크·브라우저 불필요 정적 검증 스크립트(`python3 tests/run_v020_checks.py`) |

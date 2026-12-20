@@ -1,8 +1,11 @@
 /* ═══════════════════════════════════════════════════════════════
-   스타캣 StarCat — 앱 로직 (홈 · 별지도 · 도감 · 퍼즐 보드 · 힌트 · 저장)
-   의존: engine.js(StarCatEngine) · puzzles.js(window.STARCAT_PUZZLES)
-        constellations.js(StarCatCats) · ads.js(StarCatAds)
-        telemetry.js(StarCatTelemetry) · remote-data.js(StarCatRemote)
+   스타캣 StarCat v0.5.0 — 행동심리 UX 전면 개편
+   - 홈 1스크린 미니멀 + 하단 고정 3탭(홈·별지도·도감) + 설정 모달
+   - 명도·가시성 대폭 상향 · 주간 유연 스트릭+동결권 · 일일 공유 카드
+   - 하트 밸런스 개편 (최대 9 · 60분/개 · 자정 초기화 폐지 · 하트 0 연습 동선)
+   - 1~3판 단계별 가이드(점진 페이딩) + 4판~ 2단계 힌트(이유 먼저)
+   - 보상 아이템 3종 (달빛 돋보기 · 아린의 방울[노미스 보호] · 별의 나침반)
+   - BGM 4테마 등파워 크로스페이드 + 변주 (js/bgm.js 연동)
    ═══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
@@ -14,20 +17,29 @@
   var Telemetry = window.StarCatTelemetry;
   var Remote = window.StarCatRemote;
   var Icons = window.StarCatIcons;
+  var AudioEng = window.StarCatAudio;
   function ico(name, cls) { return Icons ? Icons.svg(name, cls) : ''; }
-  var APP_VERSION = '0.4.1'; // v0.4.1: 보드 × → 작은 냥이 발자국(자동/수동 구분) · 핵심 규칙 배지 별 대비
+  var APP_VERSION = '0.5.0';
 
-  /* ═══════════ v0.3.0 밸런스 상수 (수치 조정은 이 블록만 수정) ═══════════
-   * 하트: 최대 9(고양이 목숨 9개) · 오답/충돌 확정 1회당 -1 · 1~5판 면제 · 30분마다 +1 자동회복
-   *       · 보상형 광고(목업) +2 · 자정(날짜 변경) 시 가득 리셋
-   * 별가루 소비처: 힌트권 20 · 하트 가득 회복 30 (SHOP_ITEMS 배열에 항목 추가만으로 확장)
-   * 자동 ×: 기본 ON (별 배치 시 같은 행·열·구역이 다 차면 + 주변 8칸 자동 ×) */
+  /* ═══════════ v0.5.0 밸런스 상수 ═══════════
+   * 하트: 최대 9 · 오답/충돌 -1 · 1~5판 및 일일 퍼즐 면제 · 60분마다 +1 · 자정 초기화 폐지
+   * 별가루 교환소 5종: 힌트권 20 · 하트 가득 회복 30 · 달빛 돋보기 40 · 아린의 방울 40 · 별의 나침반 60
+   * 보물상자 3의 배수 순환: 3→compass, 6→magnifier, 9→shield ... */
   var BALANCE = {
-    hearts: { max: 9, exemptThroughStage: 5, recoverMinutes: 30, adReward: 2, midnightReset: true }, // v0.4.0: 고양이 목숨 9개
-    dustShop: { hintTicketCost: 20, heartRefillCost: 30 },
+    hearts: { max: 9, exemptThroughStage: 5, recoverMinutes: 60, adReward: 2, midnightReset: false },
+    dustShop: { hintTicketCost: 20, heartRefillCost: 30, magnifierCost: 40, shieldCost: 40, compassCost: 60 },
+    items: { maxStack: 99, chestCycle: ['compass', 'magnifier', 'shield'], noMissCycle: ['magnifier', 'shield', 'compass'], noMissNeed: 3, compassMinCells: 3 },
+    coach: { minMs: 3500, idleHintMs: 60000, maxAutoHints: 2, cooldownsMs: [30000, 90000] },
     autoXDefault: true
   };
+  var ITEM_META = {
+    magnifier: { id: 'magnifier', name: '달빛 돋보기', icon: 'magnifier', costKey: 'magnifierCost', shortTip: '빈 정답 칸 1곳에 별을 밝혀 줘요!' },
+    shield: { id: 'shield', name: '아린의 방울', icon: 'bell', costKey: 'shieldCost', shortTip: '다음 실수 1회의 하트 차감과 노미스 기록을 지켜 줘요! (6판부터 사용)' },
+    compass: { id: 'compass', name: '별의 나침반', icon: 'compass', costKey: 'compassCost', shortTip: '미완성 색 구역 1곳에 별이 없는 칸 발자국을 찍어 줘요!' }
+  };
+  var CHEST_CYCLE = BALANCE.items.chestCycle;
   var DAILY_CACHE_KEY = 'starcat.daily.v1';
+  var VALID_THEMES = ['dawn', 'lullaby', 'galaxy', 'nap'];
   function track(name, props) { if (Telemetry) Telemetry.track(name, props); }
 
   var UNKNOWN = 0, STAR = 1, EMPTY = 2;
@@ -39,13 +51,18 @@
     { id: 4, icon: 'galaxy', name: '은하수', meta: '10×10 · 2★' }
   ];
   var REGION_COLORS = ['#8ec5ff', '#ff9ec4', '#b9a7ff', '#7fe3c4', '#ffe07a', '#ff9a6e', '#ff8ae0', '#a6e06a', '#c0d4ff', '#7fd9e8'];
-  // 스테이지 1 따라-누르기 튜토리얼 말풍선 (v0.3.0: 4×4 1판 정답 개수에 맞춰 동적 생성)
+  var WEEKDAY_LABELS = ['월', '화', '수', '목', '금', '토', '일'];
+  var HAS_MULTI_STAR = PUZZLES.some(function (p) { return p.stars > 1; });
+
   function tutorialSteps() {
     var total = PUZZLES[0] ? PUZZLES[0].solution.length : 4;
+    var first = HAS_MULTI_STAR
+      ? '한 줄에 ★ 하나! (큰 판은 정해진 수만큼) 반짝이는 칸을 눌러 보세요.'
+      : '한 줄에 ★ 하나! 반짝이는 칸을 눌러 첫 번째 별을 놓아 보세요.';
     var steps = [
-      '반짝이는 칸을 눌러 첫 번째 별을 놓아 보세요!',
-      '잘했어요! 별이 놓인 줄과 옆 칸엔 ×가 자동으로 쳐져요.',
-      '규칙은 딱 하나 — 가로·세로·색깔 구역마다 별 1개씩! 대각선도 닿으면 안 돼요.'
+      first,
+      '잘했어요! 별이 놓인 줄과 옆 칸엔 발자국이 자동으로 찍혀요.',
+      '규칙은 간단해요 — 가로·세로·색 구역마다 ★! 대각선도 안 붙어요.'
     ];
     while (steps.length < total - 1) steps.push('좋아요! 별끼리 닿지 않게 하나만 더 놓아 보세요.');
     steps.push('마지막 별! 이 칸을 누르면 스테이지 1 성공이에요!');
@@ -54,7 +71,7 @@
 
   function $(id) { return document.getElementById(id); }
 
-  // ───────────────────────────── 저장 ─────────────────────────────
+  // ───────────────────────────── 저장 · 하위 호환 · 마이그레이션 ─────────────────────────────
   function isPlainObj(v) { return !!(v && typeof v === 'object' && !Array.isArray(v)); }
   function clampInt(v, min, max, fb) {
     var n = typeof v === 'number' && isFinite(v) ? Math.floor(v) : fb;
@@ -62,12 +79,45 @@
     if (max != null && n > max) n = max;
     return n;
   }
-  function defaultSave() {
-    return { v: 1, cleared: {}, twinkle: {}, dailyCleared: {}, starDust: 0, hintTickets: 0, hearts: { count: BALANCE.hearts.max, updatedAt: 0, resetDate: '' }, streak: { count: 0, last: '' }, settings: { sound: true, bgm: true, sfx: true, autoX: BALANCE.autoXDefault }, stats: { plays: 0, hints: 0 }, tutorialDone: false };
+  function dateStr(d) {
+    var m = ('0' + (d.getMonth() + 1)).slice(-2), day = ('0' + d.getDate()).slice(-2);
+    return d.getFullYear() + '-' + m + '-' + day;
   }
+  function mondayStr(d) {
+    var copy = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    var wd = (copy.getDay() + 6) % 7; // 월=0 .. 일=6
+    copy.setDate(copy.getDate() - wd);
+    return dateStr(copy);
+  }
+  function daysBetween(aStr, bStr) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(aStr || '') || !/^\d{4}-\d{2}-\d{2}$/.test(bStr || '')) return 0;
+    var a = new Date(aStr + 'T00:00:00'), b = new Date(bStr + 'T00:00:00');
+    return Math.round((b.getTime() - a.getTime()) / 86400000);
+  }
+
+  function defaultSave() {
+    return {
+      v: 1,
+      cleared: {},
+      twinkle: {},
+      dailyCleared: {},
+      starDust: 0,
+      hintTickets: 0,
+      hearts: { count: BALANCE.hearts.max, updatedAt: 0 },
+      streak: { count: 0, last: '', weekStart: '', weekDays: [], freezes: 1, freezeAskedDate: '' },
+      settings: { sound: true, bgm: true, sfx: true, autoX: BALANCE.autoXDefault, bgmTheme: 'dawn', lastBgm: true, lastSfx: true },
+      stats: { plays: 0, hints: 0, noMissStreak: 0, noMissBonuses: 0 },
+      inventory: { magnifier: 0, shield: 0, compass: 0 },
+      itemTipsSeen: { magnifier: false, shield: false, compass: false },
+      tutorialDone: false,
+      petTapped: false
+    };
+  }
+
   function normalizeSave(s) {
     var d = defaultSave();
-    s = isPlainObj(s) ? s : {};
+    var hadInput = isPlainObj(s);
+    s = hadInput ? s : {};
     var cleared = {}, k, rec;
     if (isPlainObj(s.cleared)) {
       for (k in s.cleared) {
@@ -106,12 +156,43 @@
         }
       }
     }
+    // 기존 유저(v0.4.x) 마이그레이션 판정: inventory가 없고 기존 진행 신호가 있으면 {1,1,1} 선물 병합
+    var hasLegacyProgress = hadInput && (
+      s.v === 1 || Object.keys(cleared).length > 0 || Object.keys(twinkle).length > 0 ||
+      (typeof s.starDust === 'number' && s.starDust > 0) || !!s.tutorialDone
+    );
+    var inv;
+    if (isPlainObj(s.inventory)) {
+      inv = {
+        magnifier: clampInt(s.inventory.magnifier, 0, BALANCE.items.maxStack, 0),
+        shield: clampInt(s.inventory.shield, 0, BALANCE.items.maxStack, 0),
+        compass: clampInt(s.inventory.compass, 0, BALANCE.items.maxStack, 0)
+      };
+    } else if (hasLegacyProgress) {
+      inv = { magnifier: 1, shield: 1, compass: 1 };
+    } else {
+      inv = { magnifier: 0, shield: 0, compass: 0 };
+    }
+
     var streakIn = isPlainObj(s.streak) ? s.streak : d.streak;
+    var weekDays = [];
+    if (Array.isArray(streakIn.weekDays)) {
+      streakIn.weekDays.forEach(function (ds) {
+        if (typeof ds === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ds) && weekDays.indexOf(ds) === -1 && weekDays.length < 7) {
+          weekDays.push(ds);
+        }
+      });
+    }
     var statsIn = isPlainObj(s.stats) ? s.stats : d.stats;
-    var heartsIn = isPlainObj(s.hearts) ? s.hearts : d.hearts; // v0.2.0 이하 save: 하트 가득으로 시작
+    var heartsIn = isPlainObj(s.hearts) ? s.hearts : d.hearts; // resetDate 무시·제거, 보유 하트 보존
     var settingsIn = isPlainObj(s.settings) ? s.settings : {};
     var bgmS = typeof settingsIn.bgm === 'boolean' ? settingsIn.bgm : (typeof settingsIn.sound === 'boolean' ? settingsIn.sound : true);
     var sfxS = typeof settingsIn.sfx === 'boolean' ? settingsIn.sfx : (typeof settingsIn.sound === 'boolean' ? settingsIn.sound : true);
+    var themeS = (typeof settingsIn.bgmTheme === 'string' && VALID_THEMES.indexOf(settingsIn.bgmTheme) !== -1) ? settingsIn.bgmTheme : 'dawn';
+    var nmStreak = typeof statsIn.noMissStreak === 'number' && isFinite(statsIn.noMissStreak) ? Math.floor(statsIn.noMissStreak) : 0;
+    if (nmStreak < 0 || nmStreak >= BALANCE.items.noMissNeed) nmStreak = 0;
+    var tipsIn = isPlainObj(s.itemTipsSeen) ? s.itemTipsSeen : {};
+
     return {
       v: 1,
       cleared: cleared,
@@ -121,21 +202,48 @@
       hintTickets: clampInt(s.hintTickets, 0, 9999, 0),
       hearts: {
         count: clampInt(heartsIn.count, 0, BALANCE.hearts.max, BALANCE.hearts.max),
-        updatedAt: clampInt(heartsIn.updatedAt, 0, 4102444800000, 0),
-        resetDate: typeof heartsIn.resetDate === 'string' ? heartsIn.resetDate.slice(0, 10) : ''
+        updatedAt: clampInt(heartsIn.updatedAt, 0, 4102444800000, 0)
       },
-      streak: { count: clampInt(streakIn.count, 0, 99999, 0), last: typeof streakIn.last === 'string' ? streakIn.last.slice(0, 20) : '' },
-      settings: { sound: bgmS || sfxS, bgm: bgmS, sfx: sfxS, autoX: typeof settingsIn.autoX === 'boolean' ? settingsIn.autoX : BALANCE.autoXDefault },
-      stats: { plays: clampInt(statsIn.plays, 0, 9999999, 0), hints: clampInt(statsIn.hints, 0, 9999999, 0) },
-      tutorialDone: !!s.tutorialDone
+      streak: {
+        count: clampInt(streakIn.count, 0, 99999, 0),
+        last: typeof streakIn.last === 'string' ? streakIn.last.slice(0, 20) : '',
+        weekStart: typeof streakIn.weekStart === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(streakIn.weekStart) ? streakIn.weekStart : '',
+        weekDays: weekDays,
+        freezes: clampInt(streakIn.freezes, 0, 9, 1),
+        freezeAskedDate: typeof streakIn.freezeAskedDate === 'string' ? streakIn.freezeAskedDate.slice(0, 10) : ''
+      },
+      settings: {
+        sound: bgmS || sfxS,
+        bgm: bgmS,
+        sfx: sfxS,
+        autoX: typeof settingsIn.autoX === 'boolean' ? settingsIn.autoX : BALANCE.autoXDefault,
+        bgmTheme: themeS,
+        lastBgm: typeof settingsIn.lastBgm === 'boolean' ? settingsIn.lastBgm : true,
+        lastSfx: typeof settingsIn.lastSfx === 'boolean' ? settingsIn.lastSfx : true
+      },
+      stats: {
+        plays: clampInt(statsIn.plays, 0, 9999999, 0),
+        hints: clampInt(statsIn.hints, 0, 9999999, 0),
+        noMissStreak: nmStreak,
+        noMissBonuses: clampInt(statsIn.noMissBonuses, 0, 999999, 0)
+      },
+      inventory: inv,
+      itemTipsSeen: {
+        magnifier: !!tipsIn.magnifier,
+        shield: !!tipsIn.shield,
+        compass: !!tipsIn.compass
+      },
+      tutorialDone: !!s.tutorialDone,
+      petTapped: !!s.petTapped
     };
   }
+
   var save;
   try { save = normalizeSave(JSON.parse(localStorage.getItem(SAVE_KEY) || 'null')); }
   catch (e) { save = defaultSave(); }
-  function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* 저장소 차단 환경 무시 */ } }
+  function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
 
-  // ── 진행 데이터 base64 내보내기 / 불러오기 (JSON 파싱 전용, innerHTML 금지) ──
+  // ── 진행 데이터 base64 내보내기 / 불러오기 (SC1: 유지) ──
   function toBase64Utf8(str) {
     if (typeof TextEncoder === 'function') {
       var bytes = new TextEncoder().encode(str), bin = '';
@@ -175,9 +283,7 @@
     if (!isPlainObj(parsed)) return { ok: false, error: '지원하지 않는 백업 형식이에요.' };
     var body = parsed;
     if (parsed.app !== undefined || parsed.save !== undefined) {
-      if (parsed.app !== 'starcat' || !isPlainObj(parsed.save)) {
-        return { ok: false, error: '스타캣 백업 코드가 아닙니다.' };
-      }
+      if (parsed.app !== 'starcat' || !isPlainObj(parsed.save)) return { ok: false, error: '스타캣 백업 코드가 아닙니다.' };
       body = parsed.save;
     }
     var hasKnown = (body.v === 1) || isPlainObj(body.cleared) || isPlainObj(body.twinkle) || typeof body.starDust === 'number';
@@ -190,34 +296,93 @@
     return { ok: true, save: normalizeSave(body) };
   }
 
-  function dateStr(d) {
-    var m = ('0' + (d.getMonth() + 1)).slice(-2), day = ('0' + d.getDate()).slice(-2);
-    return d.getFullYear() + '-' + m + '-' + day;
+  // ───────────────────────────── 주간 유연 스트릭 + 동결권 ─────────────────────────────
+  function syncWeeklyStreak(nowDate) {
+    var now = nowDate || new Date();
+    var mon = mondayStr(now);
+    var st = save.streak;
+    if (st.weekStart !== mon) {
+      st.weekStart = mon;
+      st.weekDays = [];
+      if (st.last && daysBetween(mon, st.last) >= 0 && daysBetween(mon, st.last) < 7) {
+        st.weekDays.push(st.last);
+      }
+      persist();
+    }
   }
-  function touchStreak() {
-    var now = new Date(), today = dateStr(now);
+  function touchStreak(nowDate) {
+    var now = nowDate || new Date();
+    var today = dateStr(now);
+    syncWeeklyStreak(now);
+    var st = save.streak;
+    if (st.weekDays.indexOf(today) === -1 && st.weekDays.length < 7) st.weekDays.push(today);
     var y = new Date(now.getTime() - 86400000), yest = dateStr(y);
-    if (save.streak.last === today) { /* 오늘 이미 */ }
-    else if (save.streak.last === yest) save.streak.count = (save.streak.count || 0) + 1;
-    else save.streak.count = 1;
-    save.streak.last = today;
+    if (st.last === today) { /* 오늘 이미 기록 */ }
+    else if (st.last === yest) st.count = (st.count || 0) + 1;
+    else st.count = 1;
+    st.last = today;
   }
-  function unlockedCats() { var n = 0; for (var i = 0; i < Cats.list.length; i++) if ((save.twinkle[i] || 0) >= 1) n++; return n; }
+  function checkStreakFreezePrompt() {
+    var now = new Date(), today = dateStr(now);
+    var st = save.streak;
+    if (!st.last || st.count < 2 || st.freezes < 1) return;
+    var gap = daysBetween(st.last, today);
+    if (gap < 2 || st.freezeAskedDate === today) return;
+    st.freezeAskedDate = today;
+    persist();
+    var yest = dateStr(new Date(now.getTime() - 86400000));
+    openModal(
+      '<h2>' + ico('freeze') + ' 스트릭 동결권 사용</h2>' +
+      '<p>잠시 쉬다 오셨군요! 동결권 1개를 쓰면 지금까지 모은 <b>' + st.count + '일 연속 기록</b>을 그대로 이어갈 수 있어요.</p>' +
+      '<p>사용하지 않아도 별가루·고양이·아이템은 하나도 사라지지 않아요.</p>' +
+      '<div class="modal-actions">' +
+      '<button type="button" class="btn ghost" id="freeze-skip">괜찮아요</button>' +
+      '<button type="button" class="btn primary" id="freeze-use">동결권 쓰기 (' + st.freezes + '개)</button>' +
+      '</div>', true);
+    $('freeze-skip').addEventListener('click', closeModal);
+    $('freeze-use').addEventListener('click', function () {
+      save.streak.freezes = Math.max(0, save.streak.freezes - 1);
+      save.streak.last = yest;
+      persist();
+      closeModal();
+      renderHome();
+      sfx('star');
+      note('동결권으로 ' + save.streak.count + '일 연속 기록을 지켰어요!');
+    });
+  }
 
-  // ───────────────────────────── v0.3.0 하트 시스템 ─────────────────────────────
-  // 최대 BALANCE.hearts.max · 오답/충돌 확정 시 -1 (1~5판 면제) · 시간 자동회복 · 광고 목업 · 자정 리셋
+  // ── 도감 부여된 진전 (아린 1/12부터) ──
+  function isCatUnlocked(i) { return i === 0 || (save.twinkle[i] || 0) >= 1; }
+  function unlockedCats() {
+    var n = 0;
+    for (var i = 0; i < Cats.list.length; i++) if (isCatUnlocked(i)) n++;
+    return n;
+  }
+  function nextCatInfo() {
+    for (var i = 0; i < Cats.list.length; i++) {
+      if (!isCatUnlocked(i)) {
+        var rem = 0;
+        for (var s = 0; s <= i && s < PUZZLES.length; s++) {
+          if (!save.cleared[PUZZLES[s].id]) rem++;
+        }
+        return { cat: Cats.list[i], idx: i, remain: Math.max(1, rem) };
+      }
+    }
+    return null;
+  }
+
+  // ───────────────────────────── v0.5.0 하트 시스템 (60분/개 · 자정 초기화 폐지) ─────────────────────────────
   function heartsExempt(puzzle) {
-    return !!(puzzle && !puzzle.isDaily && typeof puzzle.no === 'number' && puzzle.no <= BALANCE.hearts.exemptThroughStage);
+    return !!(puzzle && (puzzle.isDaily || (typeof puzzle.no === 'number' && puzzle.no <= BALANCE.hearts.exemptThroughStage)));
   }
   function syncHearts(nowMs) {
     var now = typeof nowMs === 'number' ? nowMs : Date.now();
-    var today = dateStr(new Date(now));
     var h = save.hearts, changed = false;
-    if (BALANCE.hearts.midnightReset && h.resetDate && h.resetDate !== today) {
-      h.count = BALANCE.hearts.max; h.updatedAt = now; changed = true; // 자정 리셋
+    if (!h.updatedAt || now < h.updatedAt) {
+      // 최초 초기화 또는 기기 시계 역행 가드 (하트가 절대 줄지 않게)
+      h.updatedAt = now;
+      changed = true;
     }
-    if (h.resetDate !== today) { h.resetDate = today; changed = true; }
-    if (!h.updatedAt) { h.updatedAt = now; changed = true; }
     if (h.count < BALANCE.hearts.max) {
       var interval = BALANCE.hearts.recoverMinutes * 60000;
       var gained = Math.floor((now - h.updatedAt) / interval);
@@ -226,44 +391,69 @@
         h.updatedAt = h.count >= BALANCE.hearts.max ? now : h.updatedAt + gained * interval;
         changed = true;
       }
-    } else if (h.updatedAt !== now) { h.updatedAt = now; }
+    } else if (h.updatedAt !== now) {
+      h.updatedAt = now;
+    }
     if (changed) persist();
     return h.count;
   }
-  function nextHeartInMin() {
+  function nextHeartInMin(nowMs) {
     if (save.hearts.count >= BALANCE.hearts.max) return 0;
+    var now = typeof nowMs === 'number' ? nowMs : Date.now();
     var interval = BALANCE.hearts.recoverMinutes * 60000;
-    var remain = save.hearts.updatedAt + interval - Date.now();
+    var remain = save.hearts.updatedAt + interval - now;
     return Math.max(1, Math.ceil(remain / 60000));
   }
   function heartsHtml() {
-    // v0.4.0 컴팩트 HUD: 하트 9개 나열 대신 아이콘 1개 + 숫자 (390px 한 줄 유지)
     return ico(save.hearts.count > 0 ? 'heart' : 'heartOff', 'hearts-ico') +
       '<span class="hearts-num">' + save.hearts.count + '/' + BALANCE.hearts.max + '</span>';
   }
   function renderHearts() {
     syncHearts();
-    var note = save.hearts.count >= BALANCE.hearts.max
-      ? '하트 가득 · 1~' + BALANCE.hearts.exemptThroughStage + '판은 하트 면제'
+    var noteTxt = save.hearts.count >= BALANCE.hearts.max
+      ? '하트 가득 · 1~' + BALANCE.hearts.exemptThroughStage + '판·일일 퍼즐 면제'
       : save.hearts.count > 0
-        ? '다음 하트까지 약 ' + nextHeartInMin() + '분 · 자정에 가득 차요'
-        : '하트가 없어요! 광고·별가루로 회복하거나 1~' + BALANCE.hearts.exemptThroughStage + '판을 연습해 보세요';
-    ['home', 'game'].forEach(function (where) {
-      var hud = $('hearts-' + where), nt = $('hearts-' + where + '-note');
-      if (hud) { hud.innerHTML = heartsHtml(); hud.classList.toggle('empty', save.hearts.count <= 0); }
-      if (nt) nt.textContent = note;
-    });
+        ? '다음 하트까지 약 ' + nextHeartInMin() + '분 (' + BALANCE.hearts.recoverMinutes + '분마다 +1)'
+        : '하트 0 · 회복하거나 1~' + BALANCE.hearts.exemptThroughStage + '판·일일 퍼즐을 즐겨 보세요';
+    var hHome = $('hearts-home');
+    if (hHome) { hHome.innerHTML = heartsHtml(); hHome.classList.toggle('empty', save.hearts.count <= 0); }
+    var hGame = $('hearts-game'), ntGame = $('hearts-game-note');
+    if (hGame) { hGame.innerHTML = heartsHtml(); hGame.classList.toggle('empty', save.hearts.count <= 0); }
+    if (ntGame) ntGame.textContent = noteTxt;
   }
-  // 오답/충돌 확정 1건당 -1. 같은 칸 재배치는 game.penalized 로 중복 차감 방지, 실행취소해도 환급 없음(악용 방지).
+
+  function triggerShieldBreakFx() {
+    var fx = $('shield-fx');
+    if (!fx) return;
+    fx.innerHTML = '<div class="sfx-ring">' + ico('bell') + '</div>';
+    fx.classList.remove('hidden', 'active');
+    void fx.offsetWidth;
+    fx.classList.add('active');
+    setTimeout(function () { fx.classList.add('hidden'); fx.classList.remove('active'); fx.innerHTML = ''; }, 650);
+  }
+
   function penalizeHeart(cell, reason) {
     if (!game || heartsExempt(game.puzzle)) return false;
     if (!game.penalized) game.penalized = {};
     if (game.penalized[cell]) return false;
+    // 아린의 방울 발동: 하트 차감 0 + 노미스 보호!
+    if (game.shieldArmed) {
+      game.shieldArmed = false;
+      game.penalized[cell] = true;
+      triggerShieldBreakFx();
+      sfx('bellBreak');
+      haptic(25);
+      renderItemBar();
+      flashToast('아린의 방울이 막아 줬어요! 하트·노미스 그대로');
+      track('item_shield_block', { stage: game.puzzle.no || 0, reason: reason });
+      return false;
+    }
     game.penalized[cell] = true;
+    game.heartLosses = (game.heartLosses || 0) + 1;
     syncHearts();
     if (save.hearts.count > 0) {
       save.hearts.count--;
-      if (save.hearts.count === BALANCE.hearts.max - 1) save.hearts.updatedAt = Date.now(); // 회복 타이머 시작
+      if (save.hearts.count === BALANCE.hearts.max - 1) save.hearts.updatedAt = Date.now();
       persist();
     }
     renderHearts();
@@ -271,7 +461,7 @@
     haptic(35);
     if (save.hearts.count <= 0) {
       flashToast('하트 -1 · 하트가 다 떨어졌어요!');
-      setTimeout(function () { openHeartRecoveryModal('하트가 다 떨어졌어요. 회복하면 바로 이어서 별을 놓을 수 있어요. (× 표시·실행취소는 지금도 가능해요)', 'pout'); }, 650);
+      setTimeout(function () { openHeartRecoveryModal('하트가 다 떨어졌어요. 회복하거나 1~5판·일일 퍼즐로 연습할 수 있어요. (× 표시·실행취소는 지금도 가능해요)', 'pout'); }, 650);
     } else {
       flashToast('하트 -1 · 남은 하트 ' + save.hearts.count + '개');
     }
@@ -286,19 +476,18 @@
     track('heart_granted', { source: source, amount: save.hearts.count - before, left: save.hearts.count });
     return save.hearts.count - before;
   }
-  function heartsGate(puzzle) { // 하트 0이면 면제 판 외 진입 차단 + 회복 동선 안내
+  function heartsGate(puzzle) {
     syncHearts();
     if (heartsExempt(puzzle) || save.hearts.count > 0) return true;
-    openHeartRecoveryModal('하트가 없어서 이 판은 아직 시작할 수 없어요. 광고·별가루로 회복하거나, 하트 면제인 1~' + BALANCE.hearts.exemptThroughStage + '판을 먼저 연습해 보세요.');
+    openHeartRecoveryModal('하트가 없어서 이 판은 아직 시작할 수 없어요. 별가루로 회복하거나, 하트 면제인 1~' + BALANCE.hearts.exemptThroughStage + '판·오늘의 퍼즐을 먼저 즐겨 보세요.');
     return false;
   }
 
-  // ───────────────────────────── v0.3.0 별가루 교환 (소비처) ─────────────────────────────
-  // 확장 구조: 새 소비처는 SHOP_ITEMS 에 항목 1개 추가 (가격은 BALANCE.dustShop 에 상수 추가)
+  // ───────────────────────────── 별가루 교환소 (5종) ─────────────────────────────
   var SHOP_ITEMS = [
     {
       id: 'hint-ticket', icon: 'bulb', name: '힌트권 1장',
-      desc: function () { return '광고 없이 힌트 1회 사용 · 보유 ' + save.hintTickets + '장 (잘못 놓은 별 교정은 원래 무료!)'; },
+      desc: function () { return '이유 설명 뒤 다음 수를 놓아 줘요 · 보유 ' + save.hintTickets + '장 (잘못 놓은 별 교정은 무료!)'; },
       cost: function () { return BALANCE.dustShop.hintTicketCost; },
       canBuy: function () { return { ok: true }; },
       buy: function () { save.hintTickets++; return '힌트권 1장을 받았어요!'; }
@@ -307,33 +496,57 @@
       id: 'heart-refill', icon: 'heart', name: '하트 가득 회복',
       desc: function () { return '하트를 ' + BALANCE.hearts.max + '개까지 즉시 회복 · 지금 ' + save.hearts.count + '/' + BALANCE.hearts.max; },
       cost: function () { return BALANCE.dustShop.heartRefillCost; },
-      canBuy: function () {
-        return save.hearts.count >= BALANCE.hearts.max
-          ? { ok: false, error: '하트가 이미 가득해요.' } : { ok: true };
-      },
+      canBuy: function () { return save.hearts.count >= BALANCE.hearts.max ? { ok: false, error: '하트가 이미 가득해요.' } : { ok: true }; },
       buy: function () { grantHearts(BALANCE.hearts.max, 'dust'); return '하트가 가득 찼어요!'; }
+    },
+    {
+      id: 'magnifier', icon: 'magnifier', name: '달빛 돋보기',
+      desc: function () { return '빈 정답 칸 1곳에 별을 밝혀요(별점 유지) · 보유 ' + save.inventory.magnifier + '개'; },
+      cost: function () { return BALANCE.dustShop.magnifierCost; },
+      canBuy: function () { return save.inventory.magnifier >= BALANCE.items.maxStack ? { ok: false, error: '보유 상한(99개)에 도달했어요.' } : { ok: true }; },
+      buy: function () { save.inventory.magnifier = Math.min(BALANCE.items.maxStack, save.inventory.magnifier + 1); return '달빛 돋보기 1개를 받았어요!'; }
+    },
+    {
+      id: 'shield', icon: 'bell', name: '아린의 방울',
+      desc: function () { return '실수 1회의 하트 차감·노미스 기록 보호(6판~) · 보유 ' + save.inventory.shield + '개'; },
+      cost: function () { return BALANCE.dustShop.shieldCost; },
+      canBuy: function () { return save.inventory.shield >= BALANCE.items.maxStack ? { ok: false, error: '보유 상한(99개)에 도달했어요.' } : { ok: true }; },
+      buy: function () { save.inventory.shield = Math.min(BALANCE.items.maxStack, save.inventory.shield + 1); return '아린의 방울 1개를 받았어요!'; }
+    },
+    {
+      id: 'compass', icon: 'compass', name: '별의 나침반',
+      desc: function () { return '미완성 구역 1곳에 발자국을 찍어요(3칸+) · 보유 ' + save.inventory.compass + '개'; },
+      cost: function () { return BALANCE.dustShop.compassCost; },
+      canBuy: function () { return save.inventory.compass >= BALANCE.items.maxStack ? { ok: false, error: '보유 상한(99개)에 도달했어요.' } : { ok: true }; },
+      buy: function () { save.inventory.compass = Math.min(BALANCE.items.maxStack, save.inventory.compass + 1); return '별의 나침반 1개를 받았어요!'; }
     }
   ];
-  function openShopModal(msg, msgKind) {
+
+  function openShopModal(msg, msgKind, highlightId) {
     syncHearts();
     var html = '<h2>' + ico('sparkle') + ' 별가루 교환</h2>' +
-      '<div class="shop-wallet"><span>' + ico('sparkle') + ' 별가루 ' + save.starDust + '</span><span>' + ico('heart') + ' 하트 ' + save.hearts.count + '/' + BALANCE.hearts.max + '</span><span>' + ico('bulb') + ' 힌트권 ' + save.hintTickets + '장</span></div>' +
-      '<p style="margin-top:8px">별가루는 스테이지·일일 퍼즐 클리어로 모아요. 아래에서 힌트권과 하트 회복으로 바꿀 수 있어요.</p>' +
+      '<div class="shop-wallet">' +
+      '<span>' + ico('sparkle') + ' 별가루 ' + save.starDust + '</span>' +
+      '<span>' + ico('heart') + ' 하트 ' + save.hearts.count + '/' + BALANCE.hearts.max + '</span>' +
+      '<span>' + ico('bulb') + ' 힌트권 ' + save.hintTickets + '</span>' +
+      '<span>' + ico('magnifier') + ' ' + save.inventory.magnifier + '</span>' +
+      '<span>' + ico('bell') + ' ' + save.inventory.shield + '</span>' +
+      '<span>' + ico('compass') + ' ' + save.inventory.compass + '</span>' +
+      '</div>' +
+      '<p style="margin-top:8px">스테이지·오늘의 퍼즐로 모은 별가루를 힌트권, 하트, 아이템으로 바꿀 수 있어요.</p>' +
       '<div class="shop-list">';
     SHOP_ITEMS.forEach(function (item) {
-      html += '<div class="shop-item"><span class="si-icon">' + ico(item.icon) + '</span>' +
+      var hi = (highlightId && highlightId === item.id) ? ' highlight' : '';
+      html += '<div class="shop-item' + hi + '"><span class="si-icon">' + ico(item.icon) + '</span>' +
         '<div class="si-body"><div class="si-name">' + item.name + '</div><div class="si-desc">' + item.desc() + '</div></div>' +
         '<button type="button" class="btn primary si-buy" data-shop="' + item.id + '">' + ico('sparkle') + ' ' + item.cost() + '</button></div>';
     });
     html += '</div>' +
-      '<div class="ad-slot"><span class="as-tag">보상형 광고</span><span class="as-body">광고 목업을 보면 하트 +' + BALANCE.hearts.adReward + ' (테스트 모드)</span>' +
-      '<button type="button" class="btn primary" id="btn-heart-ad">하트 +' + BALANCE.hearts.adReward + '</button></div>' +
       (msg ? '<p class="shop-msg ' + (msgKind || 'ok') + '" role="status"></p>' : '') +
       '<div class="modal-actions"><button type="button" class="btn ghost" id="shop-close">닫기</button></div>';
     openModal(html, true);
     if (msg) { var m = $('modal-root').querySelector('.shop-msg'); if (m) m.textContent = msg; }
     $('shop-close').addEventListener('click', closeModal);
-    $('btn-heart-ad').addEventListener('click', function () { watchHeartAd(function () { openShopModal('광고 보상으로 하트를 받았어요!', 'ok'); }); });
     Array.prototype.forEach.call($('modal-root').querySelectorAll('[data-shop]'), function (btn) {
       btn.addEventListener('click', function () { buyShopItem(btn.getAttribute('data-shop')); });
     });
@@ -343,47 +556,38 @@
     SHOP_ITEMS.forEach(function (it) { if (it.id === id) item = it; });
     if (!item) return;
     var gate = item.canBuy();
-    if (!gate.ok) { openShopModal(gate.error, 'err'); return; }
+    if (!gate.ok) { openShopModal(gate.error, 'err', id); return; }
     if (save.starDust < item.cost()) {
-      openShopModal('별가루가 부족해요. (보유 ' + save.starDust + ' / 필요 ' + item.cost() + ') 스테이지를 클리어해 모아 보세요.', 'err');
+      openShopModal('별가루가 부족해요. (보유 ' + save.starDust + ' / 필요 ' + item.cost() + ') 스테이지를 클리어해 모아 보세요.', 'err', id);
       return;
     }
     save.starDust -= item.cost();
     var doneMsg = item.buy();
-    persist(); renderHearts();
+    persist(); renderHearts(); renderItemBar();
     if ($('screen-home').classList.contains('active')) renderHome();
     track('dust_spent', { item: item.id, cost: item.cost(), left: save.starDust });
     sfx('star');
-    openShopModal(doneMsg, 'ok');
+    openShopModal(doneMsg, 'ok', id);
   }
-  function watchHeartAd(after) {
-    if (save.hearts.count >= BALANCE.hearts.max) { openShopModal('하트가 이미 가득해요.', 'err'); return; }
-    Ads.showRewarded('heart').then(function (res) {
-      if (!res.completed) { openShopModal('하트를 받으려면 광고를 끝까지 봐야 해요.', 'err'); return; }
-      grantHearts(BALANCE.hearts.adReward, 'ad');
-      sfx('star');
-      if (after) after();
-    });
-  }
+
   function openHeartRecoveryModal(reason, pose) {
     syncHearts();
-    // v0.3.1: 아린 최종 에셋 — 오답·하트 -1 직후엔 뾰로통(pout), 하트 부족으로 대기할 땐 꿀잠(sleep)
-    var heartArin = pose === 'pout' ? './assets/arin/arin_pout.png?v=0.4.1' : './assets/arin/arin_sleep.png?v=0.4.1';
+    var heartArin = pose === 'pout' ? './assets/arin/arin_pout.png?v=0.5.0' : './assets/arin/arin_sleep.png?v=0.5.0';
     var html = '<div class="modal-head"><img class="modal-arin" src="' + heartArin + '" alt="" aria-hidden="true"><h2>' + ico('heartOff') + ' 하트 회복</h2></div>' +
       '<div class="shop-wallet"><span>' + ico('heart') + ' 하트 ' + save.hearts.count + '/' + BALANCE.hearts.max + '</span><span>' + ico('sparkle') + ' 별가루 ' + save.starDust + '</span></div>' +
       '<p style="margin-top:8px" id="heart-reason"></p>' +
-      '<p>하트는 ' + BALANCE.hearts.recoverMinutes + '분마다 1개씩 자동으로 차고, 자정에 가득 리셋돼요.' +
-      (save.hearts.count < BALANCE.hearts.max ? ' 다음 하트까지 약 ' + nextHeartInMin() + '분 남았어요.' : '') + '</p>' +
+      '<p>하트는 <b>' + BALANCE.hearts.recoverMinutes + '분마다 1개씩</b> 자동으로 회복돼요.' +
+      (save.hearts.count < BALANCE.hearts.max ? ' 다음 하트까지 약 <b>' + nextHeartInMin() + '분</b> 남았어요.' : '') + '</p>' +
       '<div class="modal-actions" style="flex-direction:column">' +
-      '<button type="button" class="btn primary" id="heart-ad">광고 보고 하트 +' + BALANCE.hearts.adReward + ' (목업)</button>' +
-      '<button type="button" class="btn ghost" id="heart-dust">' + ico('sparkle') + ' 별가루 ' + BALANCE.dustShop.heartRefillCost + '개로 가득 회복</button>' +
+      '<button type="button" class="btn primary" id="heart-dust">' + ico('sparkle') + ' 별가루 ' + BALANCE.dustShop.heartRefillCost + '개로 가득 회복</button>' +
       '<button type="button" class="btn ghost" id="heart-practice">' + ico('moon') + ' 하트 면제 1~' + BALANCE.hearts.exemptThroughStage + '판 연습하기</button>' +
+      '<button type="button" class="btn ghost" id="heart-daily">' + ico('calendar') + ' 오늘의 퍼즐 풀기 (하트 면제)</button>' +
       '<button type="button" class="btn ghost" id="heart-close">닫기</button></div>';
     openModal(html, true);
     $('heart-reason').textContent = reason || '';
-    $('heart-ad').addEventListener('click', function () { watchHeartAd(function () { closeModal(); note('하트를 받았어요! 남은 하트 ' + save.hearts.count + '개'); }); });
     $('heart-dust').addEventListener('click', function () { buyShopItem('heart-refill'); });
-    $('heart-practice').addEventListener('click', function () { closeModal(); showScreen('home'); });
+    $('heart-practice').addEventListener('click', function () { closeModal(); ui.view = 'map'; showScreen('home'); });
+    $('heart-daily').addEventListener('click', function () { closeModal(); openDailyPuzzle(); });
     $('heart-close').addEventListener('click', closeModal);
   }
 
@@ -394,104 +598,100 @@
   function isUnlocked(i) { return i === 0 || !!save.cleared[PUZZLES[i - 1].id]; }
   function clearedCount() { var n = 0; for (var k in save.cleared) if (save.cleared.hasOwnProperty(k)) n++; return n; }
 
-  // ───────────────────────────── 소리 (v0.4.0: Web Audio 합성 BGM + SFX, 파일 0KB) ─────────────────────────────
-  // SFX: 오르골/차임벨 톤 합성 · BGM: 패드 + 오르골 아르페지오 루프(스케줄러 방식, 이음새 없음)
-  // 토글: settings.bgm / settings.sfx 개별 저장 (구 settings.sound는 초기값 승계). 첫 탭에서 resume.
-  var audioCtx = null, bgmTimer = null, bgmStep = 0, bgmNextAt = 0, masterGain = null;
-  function ensureAudio() {
-    try {
-      if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        masterGain = audioCtx.createGain(); masterGain.gain.value = 0.9;
-        masterGain.connect(audioCtx.destination);
-      }
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      return true;
-    } catch (e) { return false; }
-  }
-  function tone(freq, dur, type, vol, delay, dest) {
-    if (!ensureAudio()) return;
-    try {
-      var t0 = audioCtx.currentTime + (delay || 0);
-      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t0);
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(vol || 0.06, t0 + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-      o.connect(g); g.connect(dest || masterGain);
-      o.start(t0); o.stop(t0 + dur + 0.05);
-    } catch (e) { /* 오디오 불가 환경 무시 */ }
-  }
-  function chime(freq, vol, delay) { // 오르골: 기본음 + 배음
-    tone(freq, 0.55, 'sine', vol, delay);
-    tone(freq * 3, 0.22, 'sine', vol * 0.28, delay);
-    tone(freq * 2, 0.34, 'triangle', vol * 0.4, delay);
-  }
-  function sfx(kind) {
-    if (!save.settings.sfx) return;
-    if (kind === 'star') { chime(1318.5, 0.075, 0); chime(1760, 0.05, 0.05); }
-    else if (kind === 'x') tone(392, 0.09, 'triangle', 0.045, 0);
-    else if (kind === 'erase') tone(329.6, 0.08, 'sine', 0.04, 0);
-    else if (kind === 'hint') { chime(987.8, 0.06, 0); chime(1318.5, 0.055, 0.09); }
-    else if (kind === 'wrong') { tone(311.1, 0.16, 'triangle', 0.055, 0); tone(233.1, 0.22, 'triangle', 0.05, 0.1); }
-    else if (kind === 'win') { [1046.5, 1318.5, 1568, 2093].forEach(function (f, i) { chime(f, 0.07, i * 0.11); }); tone(523.3, 0.7, 'triangle', 0.04, 0.1); }
-    else if (kind === 'arin') { chime(1568, 0.06, 0); chime(2093, 0.05, 0.08); chime(2637, 0.035, 0.16); }
-    else if (kind === 'tap') tone(784, 0.045, 'sine', 0.028, 0);
-  }
-  // BGM: C장조 펜타토닉 오르골 아르페지오 + 저음 패드, 8스텝 루프를 lookahead 스케줄링
-  var BGM_NOTES = [523.3, 659.3, 784, 1046.5, 784, 659.3, 587.3, 783.99];
-  var BGM_PAD = [261.6, 329.6, 392];
-  function bgmSchedule() {
-    if (!audioCtx) return;
-    while (bgmNextAt < audioCtx.currentTime + 0.35) {
-      var delay = Math.max(0, bgmNextAt - audioCtx.currentTime);
-      chime(BGM_NOTES[bgmStep % BGM_NOTES.length], 0.026, delay);
-      if (bgmStep % 8 === 0) BGM_PAD.forEach(function (f) { tone(f, 3.4, 'sine', 0.016, delay); });
-      if (bgmStep % 8 === 4) tone(196, 1.8, 'sine', 0.014, delay);
-      bgmStep++; bgmNextAt += 0.46;
-    }
-  }
-  function bgmStart() {
-    if (!save.settings.bgm || bgmTimer) return;
-    if (!ensureAudio()) return;
-    bgmStep = 0; bgmNextAt = audioCtx.currentTime + 0.06;
-    bgmSchedule();
-    bgmTimer = setInterval(bgmSchedule, 160);
-  }
-  function bgmStop() { if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; } }
+  // ───────────────────────────── 오디오 연동 (js/bgm.js) ─────────────────────────────
+  function sfx(kind) { if (AudioEng) AudioEng.sfx(kind); }
+  function haptic(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
   function syncAudio() {
     save.settings.sound = !!(save.settings.bgm || save.settings.sfx);
-    if (save.settings.bgm) bgmStart(); else bgmStop();
+    if (AudioEng) {
+      if (save.settings.bgm) AudioEng.start(save.settings.bgmTheme);
+      else AudioEng.stop();
+    }
     var btn = $('btn-sound');
     if (btn) {
       btn.innerHTML = ico(save.settings.sound ? 'sound' : 'soundOff');
       btn.classList.toggle('off', !save.settings.sound);
+      btn.setAttribute('aria-label', save.settings.sound ? '소리 끄기' : '소리 켜기');
     }
   }
-  function openSoundModal() {
+  function quickToggleSound() {
+    if (save.settings.bgm || save.settings.sfx) {
+      // 끄기 직전 BGM/SFX 조합 기억
+      save.settings.lastBgm = save.settings.bgm;
+      save.settings.lastSfx = save.settings.sfx;
+      save.settings.bgm = false;
+      save.settings.sfx = false;
+      syncAudio();
+      persist();
+      note('소리를 껐어요');
+    } else {
+      var lb = save.settings.lastBgm, ls = save.settings.lastSfx;
+      if (!lb && !ls) { lb = true; ls = true; }
+      save.settings.bgm = lb;
+      save.settings.sfx = ls;
+      syncAudio();
+      persist();
+      if (save.settings.sfx) sfx('tap');
+      note('소리를 켰어요');
+    }
+  }
+
+  function openSettingsModal() {
+    var aState = AudioEng ? AudioEng.getState() : { themeName: '새벽별 오르골' };
+    var bgmOn = !!save.settings.bgm;
+    var sfxOn = !!save.settings.sfx;
     function row(id, label, on) {
       return '<div class="sound-row"><span>' + label + '</span>' +
         '<button type="button" class="autox-toggle' + (on ? '' : ' off') + '" id="' + id + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + (on ? 'ON' : 'OFF') + '</button></div>';
     }
-    openModal('<h2>' + ico('sound') + ' 소리 설정</h2>' +
-      row('snd-bgm', '배경음악 (BGM)', save.settings.bgm) +
-      row('snd-sfx', '효과음 (SFX)', save.settings.sfx) +
-      '<p style="margin-top:10px">배경음악은 첫 탭 이후 낮은 볼륨으로 잔잔하게 흘러요.</p>' +
-      '<div class="modal-actions"><button type="button" class="btn primary" id="snd-close">닫기</button></div>', true);
-    $('snd-bgm').addEventListener('click', function () { save.settings.bgm = !save.settings.bgm; syncAudio(); persist(); openSoundModal(); });
-    $('snd-sfx').addEventListener('click', function () { save.settings.sfx = !save.settings.sfx; syncAudio(); persist(); if (save.settings.sfx) sfx('tap'); openSoundModal(); });
-    $('snd-close').addEventListener('click', closeModal);
+    var html = '<h2>' + ico('settings') + ' 설정</h2>' +
+      '<div class="settings-sec"><h3>' + ico('music') + ' 소리</h3>' +
+      row('snd-bgm', '배경음악 (BGM)', bgmOn) +
+      row('snd-sfx', '효과음 (SFX)', sfxOn) +
+      '<div class="bgm-now-row">' +
+      '<span class="bgm-now-text" id="bgm-now">' + (bgmOn ? '지금 흐르는 음악: ' + aState.themeName : 'BGM이 꺼져 있어요') + '</span>' +
+      '<button type="button" class="btn ghost bgm-next-btn" id="btn-bgm-next"' + (bgmOn ? '' : ' disabled') + '>다음 곡 ▶</button>' +
+      '</div></div>' +
+      '<div class="settings-sec"><h3>데이터</h3><div class="settings-btn-row">' +
+      '<button type="button" class="btn ghost block" id="btn-backup">' + ico('save') + ' 데이터 백업 · 복원</button>' +
+      '</div></div>' +
+      '<div class="settings-sec"><h3>안내</h3><div class="settings-btn-row">' +
+      '<button type="button" class="btn ghost block" id="btn-rules-settings">' + ico('star') + ' 규칙 보기</button>' +
+      '<a href="./privacy.html?v=' + APP_VERSION + '" class="settings-link">개인정보처리방침</a>' +
+      '</div></div>' +
+      '<p class="settings-ver">스타캣 v' + APP_VERSION + '</p>' +
+      '<div class="modal-actions"><button type="button" class="btn primary" id="settings-close">닫기</button></div>';
+    openModal(html, true);
+    $('snd-bgm').addEventListener('click', function () {
+      save.settings.bgm = !save.settings.bgm;
+      if (save.settings.bgm || save.settings.sfx) { save.settings.lastBgm = save.settings.bgm; save.settings.lastSfx = save.settings.sfx; }
+      syncAudio(); persist(); openSettingsModal();
+    });
+    $('snd-sfx').addEventListener('click', function () {
+      save.settings.sfx = !save.settings.sfx;
+      if (save.settings.bgm || save.settings.sfx) { save.settings.lastBgm = save.settings.bgm; save.settings.lastSfx = save.settings.sfx; }
+      syncAudio(); persist(); if (save.settings.sfx) sfx('tap'); openSettingsModal();
+    });
+    var nextBtn = $('btn-bgm-next');
+    if (nextBtn) nextBtn.addEventListener('click', function () {
+      if (!save.settings.bgm || !AudioEng) return;
+      var newId = AudioEng.nextTheme(true);
+      save.settings.bgmTheme = newId;
+      persist();
+      sfx('tap');
+      track('bgm_next', { theme: newId });
+      openSettingsModal();
+    });
+    $('btn-backup').addEventListener('click', function () { sfx('tap'); openBackupModal(); });
+    $('btn-rules-settings').addEventListener('click', function () { sfx('tap'); openRulesModal(); });
+    $('settings-close').addEventListener('click', closeModal);
   }
-  function haptic(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { } }
 
-  // ───────────────────────────── 홈 히어로 아린 스프라이트 ─────────────────────────────
-  // assets/arin_sheet.webp = 1152×624, 192×208 셀 6열×3행 (work/pets/arin 원본에서 idle·waving·jumping 3행만 크롭)
-  //   row 0 idle(6f·루프, 별눈 깜빡임) · row 1 waving(4f, 손인사) · row 2 jumping(5f, 폴짝 점프)
-  //   탭하면 waving 1회 → jumping 1회 → idle 자동 복귀
+  // ───────────────────────────── 홈 히어로 아린 스프라이트 (보존) ─────────────────────────────
   var PET = {
     cols: 6, rows: 3,
     states: {
-      idle: { row: 0, frames: 6, ms: 230, loop: true },                      // ≈4.3fps
+      idle: { row: 0, frames: 6, ms: 230, loop: true },
       waving: { row: 1, frames: 4, ms: 120, loop: false, next: 'jumping' },
       jumping: { row: 2, frames: 5, ms: 110, loop: false, next: 'idle' }
     }
@@ -518,15 +718,15 @@
       petShow(st.row, petFrame);
     }, st.ms);
   }
-  function petBurst() {  // 탭 순간 작은 별가루 파티클
+  function petBurst() {
     if (!petFx) return;
     for (var i = 0; i < 7; i++) {
       var s = document.createElement('span');
       s.className = 'pet-spark';
-      var ang = (-162 + i * 23) * Math.PI / 180, dist = 26 + (i % 3) * 9;
+      var ang = (-162 + i * 23) * Math.PI / 180, dist = 28 + (i % 3) * 10;
       s.style.setProperty('--tx', Math.round(Math.cos(ang) * dist) + 'px');
       s.style.setProperty('--ty', Math.round(Math.sin(ang) * dist) + 'px');
-      s.style.setProperty('--sz', (4 + (i % 3) * 2) + 'px');
+      s.style.setProperty('--sz', (5 + (i % 3) * 2) + 'px');
       s.style.setProperty('--rot', (i % 2 ? 75 : -65) + 'deg');
       s.style.setProperty('--c', (i % 2 ? '#ffe27a' : '#ffb7d5'));
       petFx.appendChild(s);
@@ -535,40 +735,114 @@
   }
   function petTap() {
     petTaps++;
+    if (!save.petTapped) { save.petTapped = true; persist(); var h = $('home-pet-hint'); if (h) h.classList.add('hidden'); }
     sfx('arin'); haptic(8);
     petBurst();
-    petPlay('waving');   // → jumping 1회 → idle 자동 복귀
+    petPlay('waving');
   }
 
   // ───────────────────────────── 상태 ─────────────────────────────
-  var ui = { tab: 'stages' };
+  var ui = { view: 'home', newCatDot: false, justCleared: false };
   var game = null;
   var timerId = null;
+  var idleTimerId = null;
 
-  // ───────────────────────────── 홈 ─────────────────────────────
-  function renderHome() {
-    renderHearts();
-    $('stat-streak').textContent = save.streak.count || 0;
-    $('stat-cats').textContent = unlockedCats();
-    $('stat-dust').textContent = save.starDust;
-    $('btn-sound').innerHTML = ico(save.settings.sound ? 'sound' : 'soundOff');
-    $('btn-sound').classList.toggle('off', !save.settings.sound);
-    $('tab-stages-count').textContent = clearedCount() + '/' + PUZZLES.length;
-    $('collection-count').textContent = unlockedCats() + '/' + Cats.list.length;
-
-    var next = nextStageIdx();
-    // v0.4.0 첫 실행 버튼: 스테이지 1 미클리어 신규 유저는 "시작하기"
-    var freshUser = !save.cleared[PUZZLES[0].id] && clearedCount() === 0;
-    $('btn-continue').firstChild.textContent = freshUser ? '시작하기 ' : '이어서 하기 ';
-    $('continue-label').style.display = freshUser ? 'none' : '';
-    if (next >= 0) {
-      $('continue-label').textContent = '스테이지 ' + PUZZLES[next].no;
-      if (next < Cats.list.length) $('hero-desc').textContent = '다음 목표: 「' + Cats.list[next].name + '」 ' + Cats.list[next].title;
-      else $('hero-desc').textContent = '별자리를 모두 모았어요! 반짝임을 채워 도감을 완성해 보세요.';
-    } else {
-      $('continue-label').textContent = '모든 별자리 완성!';
-      $('hero-desc').textContent = '24개 스테이지를 모두 클리어했어요. 대단해요!';
+  // ───────────────────────────── 홈 & 3탭 뷰 렌더링 ─────────────────────────────
+  function renderHeroArc() {
+    var arc = $('hero-constellation-arc');
+    if (!arc) return;
+    var u = unlockedCats(), total = Cats.list.length;
+    var pts = [], out = [];
+    for (var i = 0; i < total; i++) {
+      var ang = (-155 + (i / (total - 1)) * 130) * Math.PI / 180;
+      var x = 110 + Math.cos(ang) * 90, y = 114 + Math.sin(ang) * 86;
+      pts.push([x, y]);
     }
+    var lineD = '';
+    for (var j = 0; j < u - 1; j++) lineD += 'M' + pts[j][0].toFixed(1) + ' ' + pts[j][1].toFixed(1) + 'L' + pts[j + 1][0].toFixed(1) + ' ' + pts[j + 1][1].toFixed(1);
+    if (lineD) out.push('<path d="' + lineD + '" fill="none" stroke="#ffe27a" stroke-width="1.3" stroke-linecap="round"/>');
+    for (var k = 0; k < total; k++) {
+      var on = k < u;
+      out.push('<circle cx="' + pts[k][0].toFixed(1) + '" cy="' + pts[k][1].toFixed(1) + '" r="' + (on ? '2.4' : '1.4') + '" fill="' + (on ? '#ffe27a' : '#dcd6f8') + '" opacity="' + (on ? '0.95' : '0.32') + '"/>');
+    }
+    arc.innerHTML = out.join('');
+  }
+
+  function renderHome() {
+    syncWeeklyStreak();
+    renderHearts();
+    var dustEl = $('hud-dust-val');
+    if (dustEl) dustEl.textContent = save.starDust;
+    var sndBtn = $('btn-sound');
+    if (sndBtn) {
+      sndBtn.innerHTML = ico(save.settings.sound ? 'sound' : 'soundOff');
+      sndBtn.classList.toggle('off', !save.settings.sound);
+    }
+
+    var cl = clearedCount(), total = PUZZLES.length, catsU = unlockedCats();
+    // 탭 배지: 별지도는 1 이상일 때만 표시, 도감은 아린 포함 1/12부터
+    var mapBadge = $('tab-badge-map');
+    if (mapBadge) {
+      mapBadge.textContent = cl + '/' + total;
+      mapBadge.classList.toggle('hidden', cl < 1);
+    }
+    var colBadge = $('tab-badge-collection');
+    if (colBadge) colBadge.textContent = catsU + '/' + Cats.list.length;
+    var colDot = $('tab-dot-collection');
+    if (colDot) colDot.classList.toggle('hidden', !ui.newCatDot);
+
+    // 스트릭 조건부 노출 (2일 이상일 때만 작은 필)
+    var sPill = $('home-streak-pill');
+    if (sPill) {
+      var sc = save.streak.count || 0;
+      if (sc >= 2) {
+        sPill.innerHTML = ico('flame') + ' ' + sc + '일 연속 · 이번 주 ' + save.streak.weekDays.length + '/5일';
+        sPill.classList.remove('hidden');
+      } else {
+        sPill.classList.add('hidden');
+      }
+    }
+
+    // 아린 첫 방문 1회 마이크로카피
+    var petHint = $('home-pet-hint');
+    if (petHint) petHint.classList.toggle('hidden', !!save.petTapped);
+
+    // 1줄 대사 (#home-line) + 얇은 진행 바
+    var next = nextStageIdx();
+    var freshUser = !save.cleared[PUZZLES[0].id] && cl === 0;
+    var nc = nextCatInfo();
+    var lineEl = $('home-line');
+    if (lineEl) {
+      if (freshUser) lineEl.textContent = '오늘 밤 별을 모아 볼까요?';
+      else if (next < 0) lineEl.textContent = '별자리를 모두 모았어요!';
+      else if (nc) lineEl.textContent = '다음엔 「' + nc.cat.name + '」이 기다려요';
+      else lineEl.textContent = '별자리를 모두 모았어요!';
+    }
+    var fillEl = $('home-progress-fill'), lblEl = $('home-progress-label');
+    if (fillEl) fillEl.style.width = Math.round((cl / total) * 100) + '%';
+    if (lblEl) {
+      lblEl.textContent = nc
+        ? (total + '판 중 ' + cl + '판 · 「' + nc.cat.name + '」까지 ' + nc.remain + '판')
+        : (total + '판 중 ' + cl + '판 완성');
+    }
+    renderHeroArc();
+
+    // 황금 CTA + 하트 0일 때 회복/연습 동선
+    var ctaBtn = $('btn-continue'), ctaLbl = $('continue-label'), zeroGuide = $('home-zero-hearts-guide');
+    var nextP = next >= 0 ? PUZZLES[next] : null;
+    var zeroBlocked = !!(nextP && !heartsExempt(nextP) && save.hearts.count <= 0);
+    if (ctaBtn && ctaLbl) {
+      ctaBtn.classList.toggle('cta-recover', zeroBlocked);
+      ctaBtn.classList.toggle('cta-sweep', !!ui.justCleared);
+      ui.justCleared = false;
+      if (zeroBlocked) ctaLbl.textContent = '하트 회복하기';
+      else if (freshUser) ctaLbl.textContent = '시작하기';
+      else if (next >= 0) ctaLbl.textContent = '스테이지 ' + PUZZLES[next].no + ' 도전';
+      else ctaLbl.textContent = '모든 별자리 완성!';
+    }
+    if (zeroGuide) zeroGuide.classList.toggle('hidden', !zeroBlocked);
+
+    // 오늘의 퍼즐 버튼 (미완료 골드 점 / 완료 체크)
     var dailyBtn = $('btn-daily'), dailyStatus = $('daily-status');
     if (dailyBtn && dailyStatus) {
       var today = dateStr(new Date());
@@ -577,15 +851,69 @@
       dailyBtn.classList.toggle('done', dailyDone);
       dailyStatus.textContent = dailyDone ? (shortDay + ' · ✓ 완료') : (shortDay + ' · 6×6 · 1★');
     }
-    renderStages();
+
+    renderMapView();
     renderCollection();
-    switchTab(ui.tab);
   }
 
   function ratingHtml(r) {
     var h = '';
     for (var i = 0; i < 3; i++) h += i < r ? '★' : '<span class="dim">★</span>';
     return h;
+  }
+
+  function renderMapView() {
+    var cl = clearedCount(), total = PUZZLES.length;
+    var mp = $('map-progress'); if (mp) mp.textContent = cl + '/' + total;
+    var ms = $('map-streak');
+    if (ms) ms.innerHTML = ico('flame') + ' ' + (save.streak.count || 0) + '일';
+
+    // 주간 도장 7칸 + 동결권
+    var wkEl = $('map-weekly-streak');
+    if (wkEl) {
+      var now = new Date(), today = dateStr(now);
+      var monDate = new Date(save.streak.weekStart + 'T00:00:00');
+      var doneCount = save.streak.weekDays.length;
+      var goalText = doneCount >= 5 ? '이번 주 <b>5일 목표 달성!</b>' : ('이번 주 도장 <b>' + doneCount + '/5일</b>');
+      var cells = '';
+      for (var d = 0; d < 7; d++) {
+        var dt = new Date(monDate.getTime() + d * 86400000);
+        var ds = dateStr(dt);
+        var done = save.streak.weekDays.indexOf(ds) !== -1;
+        cells += '<div class="wk-day' + (done ? ' done' : '') + (ds === today ? ' today' : '') + '">' +
+          '<span>' + WEEKDAY_LABELS[d] + '</span>' +
+          '<span class="wk-mark">' + (done ? '★' : '·') + '</span></div>';
+      }
+      wkEl.innerHTML = '<div class="wk-top"><span class="wk-title">' + ico('flame') + ' ' + goalText + '</span>' +
+        '<span class="wk-freeze">' + ico('freeze') + ' 동결권 ' + save.streak.freezes + '개</span></div>' +
+        '<div class="wk-days">' + cells + '</div>';
+    }
+
+    // 12별자리 하늘 진행 선
+    var csEl = $('map-constellation-bar');
+    if (csEl) {
+      var u = unlockedCats(), n = Cats.list.length;
+      var pts = [], svg = '<svg viewBox="0 0 320 40" aria-hidden="true">';
+      for (var i = 0; i < n; i++) {
+        var x = 16 + (i / (n - 1)) * 288;
+        var y = 20 + Math.sin(i * 1.15) * 9;
+        pts.push([x, y]);
+      }
+      for (var j = 0; j < n - 1; j++) {
+        var lit = (j + 1) < u;
+        svg += '<line x1="' + pts[j][0].toFixed(1) + '" y1="' + pts[j][1].toFixed(1) + '" x2="' + pts[j + 1][0].toFixed(1) + '" y2="' + pts[j + 1][1].toFixed(1) + '" stroke="' + (lit ? '#ffe27a' : 'rgba(220,210,255,0.28)') + '" stroke-width="' + (lit ? '2' : '1.2') + '" stroke-dasharray="' + (lit ? 'none' : '3 3') + '"/>';
+      }
+      for (var k = 0; k < n; k++) {
+        var on = k < u;
+        svg += '<circle cx="' + pts[k][0].toFixed(1) + '" cy="' + pts[k][1].toFixed(1) + '" r="' + (on ? '4.2' : '2.8') + '" fill="' + (on ? Cats.list[k].color : '#9e96c8') + '" stroke="' + (on ? '#fff8e2' : 'none') + '" stroke-width="1"/>';
+      }
+      svg += '</svg>';
+      var nc = nextCatInfo();
+      csEl.innerHTML = svg + '<div class="cs-caption"><span>고양이 별자리 <b>' + u + '/' + n + '</b></span><span>' +
+        (nc ? '다음 「' + nc.cat.name + '」까지 ' + nc.remain + '판' : '12별자리 모두 깨어남!') + '</span></div>';
+    }
+
+    renderStages();
   }
 
   function renderStages() {
@@ -599,10 +927,11 @@
         var cls = 'stage' + (rec ? ' cleared' : '') + (unlocked ? '' : ' locked') + (i === next ? ' current' : '');
         var dot = (p.no <= 12) ? '<span class="cat-dot" style="background:' + Cats.list[p.no - 1].color + '"></span>' : '';
         if (unlocked) {
-          html += '<button class="' + cls + '" data-stage="' + i + '" aria-label="스테이지 ' + p.no + '">' + dot +
+          html += '<button type="button" class="' + cls + '" data-stage="' + i + '" aria-label="스테이지 ' + p.no + '">' + dot +
             '<span class="no">' + p.no + '</span><span class="rate">' + (rec ? ratingHtml(rec.rating || 1) : '&nbsp;') + '</span></button>';
         } else {
-          html += '<button class="' + cls + '" data-stage="' + i + '" aria-label="스테이지 ' + p.no + ' 잠김">' + dot + '<span class="stage-lock">' + ico('lock') + '</span></button>';
+          html += '<button type="button" class="' + cls + '" data-stage="' + i + '" aria-label="스테이지 ' + p.no + ' 잠김">' + dot +
+            '<span class="stage-lock">' + ico('lock') + '</span><span class="no">' + p.no + '</span></button>';
         }
       });
       html += '</div></div>';
@@ -611,54 +940,95 @@
   }
 
   function renderCollection() {
-    // v0.3.1: 도감 상단 아린 안내 스트립 (12별자리 카드 렌더는 그대로)
+    var catsU = unlockedCats();
+    var ccEl = $('collection-count'); if (ccEl) ccEl.textContent = catsU + '/' + Cats.list.length;
+    var nc = nextCatInfo();
+    var subEl = $('collection-next-hint');
+    if (subEl) {
+      subEl.textContent = nc
+        ? ('아린과 함께 시작했어요! 다음 고양이 「' + nc.cat.name + '」까지 ' + nc.remain + '판 남았어요.')
+        : '12고양이 별자리를 모두 깨웠어요!';
+    }
+    // ARIN_LORE.md 공식 3줄 서사 원문 그대로 보존
     var html = '<div class="collection-guide">' +
-      '<img class="cg-arin" src="./assets/arin/arin_idle.png?v=0.4.1" alt="" aria-hidden="true">' +
+      '<img class="cg-arin" src="./assets/arin/arin_idle.png?v=' + APP_VERSION + '" alt="" aria-hidden="true">' +
       '<div class="cg-body"><b>「별을 감아 주는 아침 고양이」</b><span class="cg-sub">ARIN · The Morning Star Kitten</span>' +
       '<span>밤하늘에 사는 고양이 별자리 12종, 그 첫 번째가 아침별 고양이 아린입니다.</span>' +
       '<span>매일 새벽, 마지막까지 남은 작은 별 하나가 아린의 초승달 꼬리(달고리)에 걸려 땅으로 내려옵니다.</span>' +
       '<span>아린의 규칙은 단 하나 — “별과 별 사이엔 발바닥 하나만큼의 사이를 둔다.” 그렇게 떨어진 별을 제자리에 돌려놓을 때마다, 12고양이 별자리가 하나씩 깨어납니다.</span></div></div>' +
       '<div class="collection-grid">';
     Cats.list.forEach(function (cat, i) {
-      var tw = save.twinkle[i] || 0, unlocked = tw >= 1;
-      var twHtml = unlocked ? '✦'.repeat(Math.min(tw, 2)) + '✧'.repeat(Math.max(0, 2 - tw)) : '☆☆';
+      var tw = save.twinkle[i] || 0, unlocked = isCatUnlocked(i);
+      var twHtml = unlocked
+        ? (tw >= 1 ? '✦'.repeat(Math.min(tw, 2)) + '✧'.repeat(Math.max(0, 2 - tw)) : '✦✧')
+        : '☆☆';
+      var subtitle = unlocked
+        ? (i === 0 && tw === 0 ? cat.title + ' · 함께하는 친구' : cat.title)
+        : ('스테이지 ' + (i + 1) + ' 클리어 시 해금');
       html += '<div class="cat-card ' + (unlocked ? 'unlocked' : 'locked') + '" data-cat="' + i + '" style="--cat-color:' + cat.color + '">' +
         (unlocked ? '' : '<span class="cc-lock">' + ico('lock') + '</span>') +
         '<div class="cc-art">' + Cats.svg(cat, { dim: !unlocked, uid: 'card' + i }) + '</div>' +
         '<div class="cc-name">' + (unlocked ? cat.name : '???') + '</div>' +
-        '<div class="cc-title">' + (unlocked ? cat.title : '스테이지 ' + (i + 1) + ' 클리어 시 해금') + '</div>' +
+        '<div class="cc-title">' + subtitle + '</div>' +
         '<div class="cc-tw">' + twHtml + '</div></div>';
     });
     html += '</div>';
     $('tab-collection').innerHTML = html;
   }
 
-  function switchTab(tab) {
-    ui.tab = tab;
-    $('tab-btn-stages').classList.toggle('active', tab === 'stages');
-    $('tab-btn-collection').classList.toggle('active', tab === 'collection');
-    $('tab-stages').classList.toggle('hidden', tab !== 'stages');
-    $('tab-collection').classList.toggle('hidden', tab !== 'collection');
+  function switchView(name) {
+    if (name !== 'home' && name !== 'map' && name !== 'collection') name = 'home';
+    ui.view = name;
+    var sh = $('screen-home');
+    if (sh) sh.classList.toggle('is-home-view', name === 'home');
+    var vh = $('view-home'), vm = $('view-map'), vc = $('view-collection');
+    if (vh) vh.classList.toggle('hidden', name !== 'home');
+    if (vm) vm.classList.toggle('hidden', name !== 'map');
+    if (vc) vc.classList.toggle('hidden', name !== 'collection');
+    ['home', 'map', 'collection'].forEach(function (v) {
+      var b = $('tab-btn-' + v);
+      if (!b) return;
+      var active = (v === name);
+      b.classList.toggle('active', active);
+      if (active) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
+    if (name === 'collection') {
+      ui.newCatDot = false;
+      var d = $('tab-dot-collection'); if (d) d.classList.add('hidden');
+    }
+    if (name === 'home' && AudioEng) AudioEng.onHomeEnter();
+    if (typeof window.scrollTo === 'function') window.scrollTo(0, 0);
   }
 
   // ───────────────────────────── 화면 전환 ─────────────────────────────
-  function isGameActive() {
-    return !!(game && !game.solved && $('screen-game').classList.contains('active'));
-  }
+  function isGameActive() { return !!(game && !game.solved && $('screen-game').classList.contains('active')); }
 
-  function showScreen(name) {
-    $('screen-home').classList.toggle('active', name === 'home');
-    $('screen-game').classList.toggle('active', name === 'game');
-    if (name === 'home') {
-      stopTimer();
-      setZoom(false);
-      // 게임 중 보류된 원격 데이터가 있으면 홈 복귀 시 안전하게 반영
-      if (Remote && Remote.applyPending) Remote.applyPending();
-      renderHome();
+  function refundUnusedShieldIfLeaving() {
+    if (game && game.shieldArmed && !game.solved) {
+      save.inventory.shield = Math.min(BALANCE.items.maxStack, save.inventory.shield + 1);
+      game.shieldArmed = false;
+      persist();
+      note('미사용 아린의 방울을 돌려받았어요!');
     }
   }
 
-  // ── 10×10(및 8×8) 터치 오탭 방지: 확대 토글 + 스크롤 ──
+  function showScreen(name) {
+    if (name === 'home') refundUnusedShieldIfLeaving();
+    $('screen-home').classList.toggle('active', name === 'home');
+    $('screen-game').classList.toggle('active', name === 'game');
+    var tb = $('tabbar');
+    if (tb) tb.classList.toggle('hidden', name !== 'home');
+    if (name === 'home') {
+      stopTimer();
+      stopIdleCheck();
+      setZoom(false);
+      if (Remote && Remote.applyPending) Remote.applyPending();
+      renderHome();
+      switchView(ui.view);
+    }
+  }
+
   function setZoom(on) {
     var vp = $('board-viewport'), bd = $('board'), btn = $('btn-zoom');
     var active = !!on;
@@ -676,26 +1046,205 @@
           vp.scrollLeft = Math.max(0, Math.floor((vp.scrollWidth - vp.clientWidth) / 2));
           vp.scrollTop = Math.max(0, Math.floor((vp.scrollHeight - vp.clientHeight) / 2));
         }, 20);
-      } else {
-        vp.scrollLeft = 0;
-        vp.scrollTop = 0;
-      }
+      } else { vp.scrollLeft = 0; vp.scrollTop = 0; }
     }
   }
 
-  // ── 일일 퍼즐 생성·캐시 (날짜 시드 결정적 생성 · 유일해 검증 통과분만) ──
+  // ───────────────────────────── 구역 선택 & 2단계 힌트 이유 분석 ─────────────────────────────
+  // 3판 가이드와 별의 나침반이 공유하는 구역 선택 로직
+  function pickGuideRegion(puzzle, ev, minUnknownNonSol) {
+    var n = puzzle.size, s = puzzle.stars;
+    var solSet = {};
+    for (var k = 0; k < puzzle.solution.length; k++) solSet[puzzle.solution[k]] = true;
+    var counts = {}, nonSolUnk = {};
+    for (var c = 0; c < n * n; c++) {
+      var g = puzzle.regions[c];
+      counts[g] = (counts[g] || 0) + 1;
+      if (!solSet[c] && (!game || game.marks[c] === UNKNOWN)) {
+        nonSolUnk[g] = (nonSolUnk[g] || 0) + 1;
+      }
+    }
+    var bestG = -1, bestSize = 9999;
+    var minReq = typeof minUnknownNonSol === 'number' ? minUnknownNonSol : 0;
+    for (var gStr in counts) {
+      if (!Object.prototype.hasOwnProperty.call(counts, gStr)) continue;
+      var gid = parseInt(gStr, 10);
+      if (ev.regionCounts[gid] >= s) continue;
+      if ((nonSolUnk[gid] || 0) < minReq) continue;
+      if (counts[gid] < bestSize || (counts[gid] === bestSize && gid < bestG)) {
+        bestSize = counts[gid];
+        bestG = gid;
+      }
+    }
+    return bestG;
+  }
+
+  function pickCoachAnswerCell(puzzle, marks, regionFilter) {
+    var h = Engine.findHint(puzzle, marks);
+    if (h && h.action === 'place-star' && marks[h.cell] === UNKNOWN) {
+      if (regionFilter == null || puzzle.regions[h.cell] === regionFilter) return h.cell;
+    }
+    for (var i = 0; i < puzzle.solution.length; i++) {
+      var c = puzzle.solution[i];
+      if (marks[c] === UNKNOWN && (regionFilter == null || puzzle.regions[c] === regionFilter)) return c;
+    }
+    return -1;
+  }
+
+  // 모든 힌트에 구체적 이유 + 실제 하이라이트 대상(행/열/구역/칸)을 산출 (이유 없는 문구 0건)
+  function analyzeHintReason(puzzle, marks, h, questionStyle) {
+    if (!h) return null;
+    var n = puzzle.size, c = h.cell, r = Math.floor(c / n), col = c % n, reg = puzzle.regions[c];
+    if (h.kind === 'wrong-star') {
+      return {
+        focus: { type: 'cell', id: c },
+        text: questionStyle ? '빛나는 ★이 규칙과 어긋나지 않나요?' : '규칙에 맞지 않는 별을 찾았어요.'
+      };
+    }
+    // 행·열·구역 중 남은 빈칸(UNKNOWN)이 가장 적은 단위 찾기
+    var rowUnk = 0, colUnk = 0, regUnk = 0;
+    for (var i = 0; i < n * n; i++) {
+      if (marks[i] !== UNKNOWN) continue;
+      if (Math.floor(i / n) === r) rowUnk++;
+      if (i % n === col) colUnk++;
+      if (puzzle.regions[i] === reg) regUnk++;
+    }
+    var unitType = 'region', unitId = reg, unitUnk = regUnk;
+    if (rowUnk > 0 && rowUnk < unitUnk) { unitType = 'row'; unitId = r; unitUnk = rowUnk; }
+    if (colUnk > 0 && colUnk < unitUnk) { unitType = 'col'; unitId = col; unitUnk = colUnk; }
+
+    var unitName = unitType === 'region' ? '빛나는 색 구역' : (unitType === 'row' ? (r + 1) + '번째 가로줄' : (col + 1) + '번째 세로줄');
+    if (questionStyle) {
+      return {
+        focus: { type: unitType, id: unitId },
+        text: unitName + '에 남은 칸이 ' + unitUnk + '개예요. ★ 자리가 보이나요?'
+      };
+    }
+    if (h.action === 'place-star') {
+      return {
+        focus: { type: unitType, id: unitId },
+        text: unitName + '은 남은 칸이 ' + unitUnk + '개뿐이라 ★ 자리가 정해져요!'
+      };
+    }
+    return {
+      focus: { type: unitType, id: unitId },
+      text: unitName + '의 ★ 조건 때문에 발자국 칸이 정해져요!'
+    };
+  }
+
+  function boardSig() {
+    if (!game) return '';
+    return Array.prototype.join.call(game.marks, '');
+  }
+
+  // ── 코치 바 제어 (최소 3.5초 유지, 레이아웃 시프트 없음) ──
+  var coachHideTimer = null;
+  function showCoach(text, minMs) {
+    var bar = $('coach-bar'), txt = $('coach-text');
+    if (!bar || !txt) return;
+    if (coachHideTimer) { clearTimeout(coachHideTimer); coachHideTimer = null; }
+    if (!text) { bar.classList.add('hidden'); return; }
+    txt.textContent = text;
+    bar.classList.remove('hidden');
+    var dur = Math.max(BALANCE.coach.minMs, minMs || BALANCE.coach.minMs);
+    coachHideTimer = setTimeout(function () {
+      if (bar) bar.classList.add('hidden');
+      coachHideTimer = null;
+    }, dur);
+  }
+  function hideCoachNow() {
+    if (coachHideTimer) { clearTimeout(coachHideTimer); coachHideTimer = null; }
+    var bar = $('coach-bar');
+    if (bar) bar.classList.add('hidden');
+  }
+
+  // ── 4판+ 막힘(60초 무조작, 직전 정답 침묵 제외) / 같은 유형 실수 2회 ──
+  function startIdleCheck() {
+    stopIdleCheck();
+    idleTimerId = setInterval(function () { checkIdleHint(Date.now()); }, 4000);
+  }
+  function stopIdleCheck() { if (idleTimerId) { clearInterval(idleTimerId); idleTimerId = null; } }
+
+  function canFireAutoHint(now) {
+    if (!game || game.solved || game.tutPending || (game.tut && game.tut.active)) return false;
+    if (game.coach && game.coach.stage <= 3) return false;
+    if (!$('modal-root').classList.contains('hidden')) return false;
+    if (game.autoHintCount >= BALANCE.coach.maxAutoHints) return false;
+    if (game.lastAutoHintAt > 0) {
+      var cd = BALANCE.coach.cooldownsMs[Math.min(game.autoHintCount - 1, BALANCE.coach.cooldownsMs.length - 1)] || 90000;
+      if (now - game.lastAutoHintAt < cd) return false;
+    }
+    return true;
+  }
+
+  function fireAutoHint(now, trigger) {
+    var h = Engine.findHint(game.puzzle, game.marks);
+    if (!h) return false;
+    var reason = analyzeHintReason(game.puzzle, game.marks, h, true);
+    if (!reason) return false;
+    game.autoHintCount++;
+    game.lastAutoHintAt = now;
+    game.lastActionAt = now;
+    game.hintFocus = reason.focus;
+    showCoach(reason.text, 4200);
+    refreshGame();
+    track('auto_hint', { stage: game.puzzle.no || 0, trigger: trigger, count: game.autoHintCount });
+    return true;
+  }
+
+  function checkIdleHint(nowMs) {
+    var now = typeof nowMs === 'number' ? nowMs : Date.now();
+    if (!canFireAutoHint(now)) return false;
+    if (game.lastMoveCorrectStar) return false; // 직전 정답 배치 후 생각 중 침묵은 제외
+    if (now - game.lastActionAt >= BALANCE.coach.idleHintMs) {
+      return fireAutoHint(now, 'idle');
+    }
+    return false;
+  }
+
+  function classifyMissType(puzzle, marks, cell, ev) {
+    var n = puzzle.size, r = Math.floor(cell / n), c = cell % n, reg = puzzle.regions[cell];
+    for (var dr = -1; dr <= 1; dr++) for (var dc = -1; dc <= 1; dc++) {
+      if (!dr && !dc) continue;
+      var nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < n && nc >= 0 && nc < n && marks[nr * n + nc] === STAR) return 'adjacent';
+    }
+    if (ev.regionCounts[reg] > puzzle.stars) return 'region';
+    if (ev.rowCounts[r] > puzzle.stars || ev.colCounts[c] > puzzle.stars) return 'row-col';
+    return 'wrong-star';
+  }
+
+  // ───────────────────────────── 일일 퍼즐 & 스테이지 진입 ─────────────────────────────
   function getDailyPuzzle(day) {
     try {
       var cached = JSON.parse(localStorage.getItem(DAILY_CACHE_KEY) || 'null');
       if (cached && cached.date === day && cached.size && cached.stars && Array.isArray(cached.regions) && cached.regions.length === cached.size * cached.size && Array.isArray(cached.solution)) {
         if (Engine.countSolutions(cached, { limit: 2 }) === 1) return cached;
       }
-    } catch (e) { /* 캐시 손상 시 재생성 */ }
+    } catch (e) {}
     if (!Engine.generateDailyPuzzle) return null;
     var p = Engine.generateDailyPuzzle(day, { size: 6, stars: 1 });
     if (!p) return null;
-    try { localStorage.setItem(DAILY_CACHE_KEY, JSON.stringify(p)); } catch (e) { }
+    try { localStorage.setItem(DAILY_CACHE_KEY, JSON.stringify(p)); } catch (e) {}
     return p;
+  }
+
+  function makeNewGameState(idx, p, isDaily, wantTut) {
+    var now = Date.now();
+    return {
+      idx: idx, isDaily: !!isDaily, puzzle: p,
+      marks: new Uint8Array(p.size * p.size), autoCells: {}, undo: [],
+      mode: 'star', hintUsed: 0, startedAt: now, elapsed: 0, solved: false,
+      animCell: -1, hintCell: -1, xAnimCells: [], coachPopCells: [],
+      tut: null, tutPending: !!wantTut, zoomed: false,
+      penalized: {}, heartLosses: 0, mistakes: 0,
+      shieldArmed: false,
+      coach: null, coachRegionDone: -1, undoPulse: false,
+      hintFocus: null, pendingHint: null,
+      lastActionAt: now, lastMoveCorrectStar: false,
+      lastMissType: '', sameMissCount: 0,
+      autoHintCount: 0, lastAutoHintAt: 0
+    };
   }
 
   function openDailyPuzzle(opts) {
@@ -703,60 +1252,74 @@
     var p = getDailyPuzzle(today);
     if (!p) { note('오늘의 퍼즐을 준비하지 못했어요. 잠시 후 다시 시도해 주세요.'); return; }
     if (!heartsGate(p)) return;
-    game = { idx: -1, isDaily: true, puzzle: p, marks: new Uint8Array(p.size * p.size), autoCells: {}, undo: [], mode: 'x', hintUsed: 0, startedAt: Date.now(), elapsed: 0, solved: false, animCell: -1, hintCell: -1, xAnimCells: [], tut: null, tutPending: false, zoomed: false, penalized: {} };
+    game = makeNewGameState(-1, p, true, false);
     showScreen('game');
     setZoom(false);
-    var zb = $('btn-zoom');
-    if (zb) zb.classList.toggle('hidden', p.size < 8);
-    var guideD = $('stage-guide'); if (guideD) guideD.classList.add('hidden');
+    hideCoachNow();
+    var zb = $('btn-zoom'); if (zb) zb.classList.toggle('hidden', p.size < 8);
     $('game-stage-label').textContent = '오늘의 퍼즐';
     $('game-tier-label').textContent = today.slice(5).replace('-', '/') + ' · ' + p.size + '×' + p.size + ' · ' + p.stars + '★';
-    setMode('star'); // v0.4.0 일반 진입 기본 ★ 배치
+    setMode('star');
+    if (AudioEng) AudioEng.onDailyEnter();
     refreshGame();
     save.stats.plays++; persist();
     track('daily_start', { date: today, size: p.size, stars: p.stars, seed: p.seed });
     startTimer();
-    if (!(opts && opts.noHistory)) { try { history.pushState({ screen: 'game' }, ''); } catch (e) { } }
+    startIdleCheck();
+    if (!(opts && opts.noHistory)) { try { history.pushState({ screen: 'game' }, ''); } catch (e) {} }
   }
 
-  // ───────────────────────────── 게임 ─────────────────────────────
   function openStage(idx, opts) {
-    // 게임 밖(다음 스테이지 진입 포함)에서 대기 중인 원격 데이터 안전 반영
     if (Remote && Remote.applyPending && !isGameActive()) Remote.applyPending();
     var p = PUZZLES[idx];
     if (!p) { note('스테이지 정보를 찾을 수 없어요.'); return; }
     if (!isUnlocked(idx)) { note('이전 스테이지를 먼저 클리어해야 열려요!'); return; }
     if (!heartsGate(p)) return;
-    // 스테이지 1은 아직 안 봤으면 자동 튜토리얼 / opts.tutorial 로 강제 재생 가능
     var wantTut = (opts && typeof opts.tutorial === 'boolean') ? opts.tutorial : (idx === 0 && !save.tutorialDone);
-    game = { idx: idx, isDaily: false, puzzle: p, marks: new Uint8Array(p.size * p.size), autoCells: {}, undo: [], mode: 'x', hintUsed: 0, startedAt: Date.now(), elapsed: 0, solved: false, animCell: -1, hintCell: -1, xAnimCells: [], tut: null, tutPending: !!wantTut, zoomed: false, penalized: {} };
+    game = makeNewGameState(idx, p, false, wantTut);
+
+    // 2·3판 단계별 가이드 (미클리어면 튜토리얼 건너뛰기 여부와 무관하게 동작)
+    var uncleared = !save.cleared[p.id];
+    if (uncleared && p.no === 2) {
+      game.coach = { stage: 2, phase: 'wait', ringsShown: 0, maxRings: 2, ringCell: -1, regionId: -1 };
+    } else if (uncleared && p.no === 3) {
+      var ev0 = Engine.evaluateBoard(p, game.marks);
+      var reg = pickGuideRegion(p, ev0, 0);
+      if (reg >= 0) {
+        var rCell = pickCoachAnswerCell(p, game.marks, reg);
+        game.coach = { stage: 3, phase: 'active', ringsShown: 1, maxRings: 1, ringCell: rCell, regionId: reg };
+      }
+    }
+
     showScreen('game');
     setZoom(false);
-    var zb = $('btn-zoom');
-    if (zb) zb.classList.toggle('hidden', p.size < 8);
-    var guide = $('stage-guide');
-    if (guide) {
-      var showGuide = (p.no === 2);
-      guide.classList.toggle('hidden', !showGuide);
-      if (showGuide) guide.textContent = '2판부터는 ★ 배치 모드로 시작해요 — 별을 놓으면 ×가 자동으로 쳐져요(아래 자동 × 토글로 끌 수 있어요). 하트는 5판까지 면제예요!';
-    }
+    hideCoachNow();
+    var zb = $('btn-zoom'); if (zb) zb.classList.toggle('hidden', p.size < 8);
     $('game-stage-label').textContent = '스테이지 ' + p.no;
     $('game-tier-label').textContent = tierOf(p.tier).name + ' · ' + p.size + '×' + p.size + ' · ' + p.stars + '★';
-    setMode('star'); // v0.4.0: 1판 튜토리얼도, 2판 이후 일반 진입도 ★ 배치 기본 (자동 ×는 저장 설정 존중)
+    setMode('star');
+    if (AudioEng) AudioEng.onStageEnter(p.tier);
     refreshGame();
+
+    if (game.coach && game.coach.stage === 3) {
+      showCoach('색 구역마다 ★ 하나!', 4000);
+    } else if (p.no >= 4 && save.streak.last && daysBetween(save.streak.last, dateStr(new Date())) >= 7) {
+      showCoach('오랜만이에요! 줄·구역마다 ★, 대각선 금지!', 4200);
+    }
+
     save.stats.plays++; persist();
     track('stage_start', { stage: p.no, size: p.size, stars: p.stars });
-    // v0.1.5: 따라 하기 전에 "완성 예시 카드"를 먼저 띄우고, 「따라 해 보기 →」를 누르면 기존 5스텝 발바닥 튜토리얼 시작
     if (wantTut) openTutorialExample();
-    else startTimer();
+    else { startTimer(); startIdleCheck(); }
+    if (!(opts && opts.noHistory)) { try { history.pushState({ screen: 'game' }, ''); } catch (e) {} }
   }
 
   function tierOf(id) { for (var i = 0; i < TIERS.length; i++) if (TIERS[i].id === id) return TIERS[i]; return TIERS[0]; }
 
   function modeTip(mode) {
-    return mode === 'x' ? '탭하면 ×표시 · 한 번 더 탭하면 지워져요.'
+    return mode === 'x' ? '탭하면 발자국(×) · 한 번 더 탭하면 지워져요.'
       : mode === 'star' ? '탭하면 ★배치 · 한 번 더 탭하면 지워져요.'
-      : '×/★ 전환 모드: 탭할 때마다 × → ★ → 지우기 순서로 바뀌어요.';
+      : '×/★ 전환 모드: 탭할 때마다 발자국 → ★ → 지우기 순서예요.';
   }
   function updateTip() {
     if (!game) return;
@@ -766,17 +1329,11 @@
   }
   function setMode(mode) {
     if (game) game.mode = mode;
-    ['x', 'star', 'cycle'].forEach(function (m) {
-      $('mode-' + m).classList.toggle('active', m === mode);
-    });
+    ['x', 'star', 'cycle'].forEach(function (m) { $('mode-' + m).classList.toggle('active', m === mode); });
     updateTip();
   }
 
-  function startTimer() {
-    stopTimer();
-    updateTimer();
-    timerId = setInterval(updateTimer, 1000);
-  }
+  function startTimer() { stopTimer(); updateTimer(); timerId = setInterval(updateTimer, 1000); }
   function stopTimer() { if (timerId) { clearInterval(timerId); timerId = null; } }
   function updateTimer() {
     if (!game) return;
@@ -784,10 +1341,24 @@
     var m = Math.floor(sec / 60), s = sec % 60;
     $('game-timer').textContent = ('0' + m).slice(-2) + ':' + ('0' + s).slice(-2);
   }
-
   function fmt2(v) { return (Math.round(v * 10) / 10).toString(); }
 
-  // ── 보드 SVG 렌더 ──
+  // ── 구역 외곽선 SVG 경로 헬퍼 ──
+  function regionBorderPath(p, gid, ox, oy, cs) {
+    var n = p.size, bp = '';
+    for (var c = 0; c < n * n; c++) {
+      if (p.regions[c] !== gid) continue;
+      var r = Math.floor(c / n), cc = c % n;
+      var x0 = ox + cc * cs, y0 = oy + r * cs;
+      if (r === 0 || p.regions[c - n] !== gid) bp += 'M' + x0 + ' ' + y0 + 'h' + cs;
+      if (r === n - 1 || p.regions[c + n] !== gid) bp += 'M' + x0 + ' ' + (y0 + cs) + 'h' + cs;
+      if (cc === 0 || p.regions[c - 1] !== gid) bp += 'M' + x0 + ' ' + y0 + 'v' + cs;
+      if (cc === n - 1 || p.regions[c + 1] !== gid) bp += 'M' + (x0 + cs) + ' ' + y0 + 'v' + cs;
+    }
+    return bp;
+  }
+
+  // ───────────────────────────── 보드 SVG 렌더 (#scPaw 보존) ─────────────────────────────
   function buildBoardSvg(p, g, ev) {
     var n = p.size, s = p.stars, cs = 10, HEAD = 4.6, pad = 0.8;
     var ox = pad + HEAD, oy = pad + HEAD;
@@ -798,7 +1369,7 @@
     out.push('<svg viewBox="0 0 ' + fmt2(total) + ' ' + fmt2(total) + '" role="application" aria-label="스타캣 퍼즐 판">');
     out.push('<defs>' +
       '<symbol id="scStar" viewBox="-50 -50 100 100"><path d="M0,-47 L13.5,-15.5 45,-13 21,9 29,43 0,25 -29,43 -21,9 -45,-13 -13.5,-15.5 Z"/></symbol>' +
-      // v0.4.1: 작은 냥이 발자국 — 자동/수동 제외 칸 표시 (색·투명도는 CSS c-paw-auto / c-paw-manual)
+      // v0.4.1 보존: 작은 냥이 발자국 — 자동(.46) / 수동(.82)
       '<symbol id="scPaw" viewBox="-36 -36 72 72"><g transform="translate(0 2) rotate(-8)">' +
         '<path d="M0 -5.5 C6.05 -11.55 16.5 -11 21.45 -3.3 C28.05 6.05 22.55 20.35 9.9 23.65 C4.95 24.97 -4.95 24.97 -9.9 23.65 C-22.55 20.35 -28.05 6.05 -21.45 -3.3 C-16.5 -11 -6.05 -11.55 0 -5.5 Z"/>' +
         '<ellipse cx="-25.85" cy="-14.85" rx="7.5" ry="10.1" transform="rotate(-28 -25.85 -14.85)"/>' +
@@ -808,23 +1379,16 @@
       '</g></symbol>' +
       '<filter id="scGlow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
       '</defs>');
-    // 판 배경
     out.push('<rect class="c-board-bg" x="' + fmt2(ox) + '" y="' + fmt2(oy) + '" width="' + (n * cs) + '" height="' + (n * cs) + '" rx="1.4"/>');
-    // 셀 채우기(구역 색)
-    var c, r, cc;
+    var c, r, cc, gid, i;
     for (c = 0; c < n * n; c++) {
-      r = Math.floor(c / n); cc = c % n;
-      var gid = p.regions[c];
+      r = Math.floor(c / n); cc = c % n; gid = p.regions[c];
       var done = ev.regionCounts[gid] === s;
-      out.push('<rect class="cell-fill' + (done ? ' region-done' : '') + '" x="' + (ox + cc * cs) + '" y="' + (oy + r * cs) + '" width="' + cs + '" height="' + cs + '" fill="' + REGION_COLORS[gid % REGION_COLORS.length] + '" fill-opacity="0.34"/>');
+      out.push('<rect class="cell-fill' + (done ? ' region-done' : '') + '" x="' + (ox + cc * cs) + '" y="' + (oy + r * cs) + '" width="' + cs + '" height="' + cs + '" fill="' + REGION_COLORS[gid % REGION_COLORS.length] + '" fill-opacity="0.38"/>');
     }
-    // 내부 격자
     var gp = '';
-    for (var i = 1; i < n; i++) {
-      gp += 'M' + (ox + i * cs) + ' ' + oy + 'V' + (oy + n * cs) + 'M' + ox + ' ' + (oy + i * cs) + 'H' + (ox + n * cs);
-    }
+    for (i = 1; i < n; i++) gp += 'M' + (ox + i * cs) + ' ' + oy + 'V' + (oy + n * cs) + 'M' + ox + ' ' + (oy + i * cs) + 'H' + (ox + n * cs);
     out.push('<path class="c-grid" d="' + gp + '"/>');
-    // 구역 경계선
     var bp = '';
     for (c = 0; c < n * n; c++) {
       r = Math.floor(c / n); cc = c % n; gid = p.regions[c];
@@ -837,43 +1401,67 @@
     out.push('<path class="c-border" d="' + bp + '"/>');
     out.push('<rect class="c-frame" x="' + fmt2(ox) + '" y="' + fmt2(oy) + '" width="' + (n * cs) + '" height="' + (n * cs) + '" rx="1.4"/>');
 
-    // 튜토리얼: 지금 짚은 칸을 제외한 다른 칸은 살짝 어둡게
+    // 3판 가이드 구역 테두리 하이라이트 (색+테두리 이중 단서)
+    if (g.coach && g.coach.regionId >= 0 && !g.solved) {
+      out.push('<path class="c-coach-region" d="' + regionBorderPath(p, g.coach.regionId, ox, oy, cs) + '"/>');
+    }
+    if (g.coachRegionDone >= 0) {
+      out.push('<path class="c-coach-region-done" d="' + regionBorderPath(p, g.coachRegionDone, ox, oy, cs) + '"/>');
+    }
+
+    // 2단계 힌트 / 자동 힌트 이유 하이라이트 (행·열·구역·칸)
+    if (g.hintFocus && !g.solved) {
+      var hf = g.hintFocus;
+      if (hf.type === 'row') {
+        out.push('<rect class="c-focus-unit" x="' + fmt2(ox + 0.2) + '" y="' + fmt2(oy + hf.id * cs + 0.2) + '" width="' + fmt2(n * cs - 0.4) + '" height="' + fmt2(cs - 0.4) + '" rx="1.2"/>');
+      } else if (hf.type === 'col') {
+        out.push('<rect class="c-focus-unit" x="' + fmt2(ox + hf.id * cs + 0.2) + '" y="' + fmt2(oy + 0.2) + '" width="' + fmt2(cs - 0.4) + '" height="' + fmt2(n * cs - 0.4) + '" rx="1.2"/>');
+      } else if (hf.type === 'region') {
+        out.push('<path class="c-focus-unit" d="' + regionBorderPath(p, hf.id, ox, oy, cs) + '"/>');
+      } else if (hf.type === 'cell') {
+        out.push('<rect class="c-focus-unit" x="' + fmt2(ox + (hf.id % n) * cs + 0.3) + '" y="' + fmt2(oy + Math.floor(hf.id / n) * cs + 0.3) + '" width="' + fmt2(cs - 0.6) + '" height="' + fmt2(cs - 0.6) + '" rx="1.2"/>');
+      }
+    }
+
+    // 1판 튜토리얼 딤
     if (tutCell >= 0) {
-      var tRow = Math.floor(tutCell / n), tCol = tutCell % n;
-      var tX = ox + tCol * cs, tY = oy + tRow * cs;
-      var dimAttr = ' class="c-tut-dim" fill="rgba(9,7,28,.5)"';
+      var tRow = Math.floor(tutCell / n), tCol = tutCell % n, tX = ox + tCol * cs, tY = oy + tRow * cs;
+      var dimAttr = ' class="c-tut-dim" fill="rgba(12,9,36,.52)"';
       if (tY > oy) out.push('<rect' + dimAttr + ' x="' + fmt2(ox) + '" y="' + fmt2(oy) + '" width="' + fmt2(n * cs) + '" height="' + fmt2(tY - oy) + '"/>');
       if (tY + cs < oy + n * cs) out.push('<rect' + dimAttr + ' x="' + fmt2(ox) + '" y="' + fmt2(tY + cs) + '" width="' + fmt2(n * cs) + '" height="' + fmt2(oy + n * cs - (tY + cs)) + '"/>');
       if (tX > ox) out.push('<rect' + dimAttr + ' x="' + fmt2(ox) + '" y="' + fmt2(tY) + '" width="' + fmt2(tX - ox) + '" height="' + fmt2(cs) + '"/>');
       if (tX + cs < ox + n * cs) out.push('<rect' + dimAttr + ' x="' + fmt2(tX + cs) + '" y="' + fmt2(tY) + '" width="' + fmt2(ox + n * cs - (tX + cs)) + '" height="' + fmt2(cs) + '"/>');
     }
 
-    // 행·열 별 개수 표시(헤더)
+    // 행·열 헤더 점
     var dr = 0.95, gapD = 1.55;
     for (cc = 0; cc < n; cc++) {
       var k = ev.colCounts[cc], over = k > s;
       for (i = 0; i < s; i++) {
         var dx = ox + (cc + 0.5) * cs + (i - (s - 1) / 2) * gapD * 2;
-        var cls = over ? 'c-dot-over' : (i < k ? 'c-dot-on' : 'c-dot-off');
-        out.push('<circle class="' + cls + '" cx="' + fmt2(dx) + '" cy="' + fmt2(oy - HEAD * 0.5) + '" r="' + dr + '"/>');
+        out.push('<circle class="' + (over ? 'c-dot-over' : (i < k ? 'c-dot-on' : 'c-dot-off')) + '" cx="' + fmt2(dx) + '" cy="' + fmt2(oy - HEAD * 0.5) + '" r="' + dr + '"/>');
       }
     }
     for (r = 0; r < n; r++) {
       var kr = ev.rowCounts[r], overR = kr > s;
       for (i = 0; i < s; i++) {
         var dy = oy + (r + 0.5) * cs + (i - (s - 1) / 2) * gapD * 2;
-        var clsR = overR ? 'c-dot-over' : (i < kr ? 'c-dot-on' : 'c-dot-off');
-        out.push('<circle class="' + clsR + '" cx="' + fmt2(ox - HEAD * 0.5) + '" cy="' + fmt2(dy) + '" r="' + dr + '"/>');
+        out.push('<circle class="' + (overR ? 'c-dot-over' : (i < kr ? 'c-dot-on' : 'c-dot-off')) + '" cx="' + fmt2(ox - HEAD * 0.5) + '" cy="' + fmt2(dy) + '" r="' + dr + '"/>');
       }
     }
 
-    // 힌트 강조 테두리
+    // 힌트·돋보기 배치 링
     if (g.hintCell >= 0) {
       var hc = g.hintCell;
       out.push('<rect class="c-hint-ring" x="' + (ox + (hc % n) * cs + 0.35) + '" y="' + (oy + Math.floor(hc / n) * cs + 0.35) + '" width="' + (cs - 0.7) + '" height="' + (cs - 0.7) + '" rx="1.2"/>');
     }
+    // 2·3판 가이드 링 (페이딩)
+    if (g.coach && g.coach.ringCell >= 0 && !g.solved && g.marks[g.coach.ringCell] === UNKNOWN) {
+      var rc = g.coach.ringCell;
+      out.push('<rect class="c-coach-ring" x="' + fmt2(ox + (rc % n) * cs + 0.35) + '" y="' + fmt2(oy + Math.floor(rc / n) * cs + 0.35) + '" width="' + fmt2(cs - 0.7) + '" height="' + fmt2(cs - 0.7) + '" rx="1.3"/>');
+    }
 
-    // 표시(★ · ×)
+    // ★ · 작은 냥이 발자국
     for (c = 0; c < n * n; c++) {
       var m = g.marks[c];
       if (m === UNKNOWN) continue;
@@ -883,7 +1471,6 @@
         var sz = cs * 0.86;
         out.push('<use href="#scStar" class="c-star' + pop + '" x="' + fmt2(cx - sz / 2) + '" y="' + fmt2(cy - sz / 2) + '" width="' + fmt2(sz) + '" height="' + fmt2(sz) + '" filter="url(#scGlow)"/>');
       } else if (m === EMPTY) {
-        // v0.4.1: × 대신 작은 냥이 발자국 — 자동(연한 라벤더/핑크) vs 수동(또렷한 크림/핑크)
         var psz = cs * 0.38;
         var isAutoPaw = !!(g.autoCells && g.autoCells[c]);
         var pCls = 'c-paw ' + (isAutoPaw ? 'c-paw-auto' : 'c-paw-manual') + pop;
@@ -894,27 +1481,29 @@
             var pxi = g.xAnimCells.indexOf(c);
             if (pxi >= 0) { pCls += ' tut-x-pop'; pStyle = ' style="animation-delay:' + (pxi * 28) + 'ms"'; }
           }
+        } else if (g.coachPopCells && g.coachPopCells.length) {
+          var cpi = g.coachPopCells.indexOf(c);
+          if (cpi >= 0) { pCls += ' c-coach-pop'; pStyle = ' style="animation-delay:' + (cpi * 28) + 'ms"'; }
         }
         out.push('<use href="#scPaw" class="' + pCls + '"' + pStyle + ' x="' + fmt2(cx - psz / 2) + '" y="' + fmt2(cy - psz / 2) + '" width="' + fmt2(psz) + '" height="' + fmt2(psz) + '"/>');
       }
     }
-    // 충돌(규칙 위반) 표시
+
+    // 충돌 표시
     for (i = 0; i < ev.conflict.length; i++) {
       c = ev.conflict[i];
       out.push('<rect class="c-conflict" x="' + (ox + (c % n) * cs + 0.3) + '" y="' + (oy + Math.floor(c / n) * cs + 0.3) + '" width="' + (cs - 0.6) + '" height="' + (cs - 0.6) + '" rx="1.2"/>');
     }
-    // 튜토리얼: 짚은 칸의 황금 링·반작이·손가락 표시
+
+    // 1판 튜토리얼 황금 링 + 발바닥
     if (tutCell >= 0) {
-      var gx = ox + (tutCell % n) * cs, gy = oy + Math.floor(tutCell / n) * cs;
-      var gcx = gx + cs / 2, gcy = gy + cs / 2;
+      var gx = ox + (tutCell % n) * cs, gy = oy + Math.floor(tutCell / n) * cs, gcx = gx + cs / 2, gcy = gy + cs / 2;
       out.push('<g class="c-tut-layer">');
       out.push('<rect class="c-tut-glow" x="' + fmt2(gx + 0.18) + '" y="' + fmt2(gy + 0.18) + '" width="' + fmt2(cs - 0.36) + '" height="' + fmt2(cs - 0.36) + '" rx="1.3"/>');
       out.push('<rect class="c-tut-ripple" x="' + fmt2(gx + 0.5) + '" y="' + fmt2(gy + 0.5) + '" width="' + fmt2(cs - 1) + '" height="' + fmt2(cs - 1) + '" rx="1.1"/>');
       out.push('<rect class="c-tut-ring" data-tut-cell="' + tutCell + '" x="' + fmt2(gx + 0.25) + '" y="' + fmt2(gy + 0.25) + '" width="' + fmt2(cs - 0.5) + '" height="' + fmt2(cs - 0.5) + '" rx="1.35"/>');
-      // 반작이는 별가루 2개
       out.push('<path class="c-tut-spark" filter="url(#scGlow)" transform="translate(' + fmt2(gx + 1.55) + ' ' + fmt2(gy + 1.55) + ') scale(.85)" d="M0 -1 L0.28 -0.28 1 0 0.28 0.28 0 1 -0.28 0.28 -1 0 -0.28 -0.28 Z"/>');
       out.push('<path class="c-tut-spark" filter="url(#scGlow)" style="animation-delay:.5s" transform="translate(' + fmt2(gx + cs - 1.45) + ' ' + fmt2(gy + 1.75) + ') scale(.62)" d="M0 -1 L0.28 -0.28 1 0 0.28 0.28 0 1 -0.28 0.28 -1 0 -0.28 -0.28 Z"/>');
-      // 고양이 발바닥 (큰 패드 1개 + 작은 발가락 패드 4개)
       out.push('<g transform="translate(' + fmt2(gcx) + ' ' + fmt2(gcy + 0.35) + ')"><g class="c-tut-hand">' +
         '<path d="M0 -0.5 C0.55 -1.05 1.5 -1.0 1.95 -0.3 C2.55 0.55 2.05 1.85 0.9 2.15 C0.45 2.27 -0.45 2.27 -0.9 2.15 C-2.05 1.85 -2.55 0.55 -1.95 -0.3 C-1.5 -1.0 -0.55 -1.05 0 -0.5 Z"/>' +
         '<ellipse cx="-2.35" cy="-1.35" rx="0.68" ry="0.92" transform="rotate(-28 -2.35 -1.35)"/>' +
@@ -922,15 +1511,32 @@
         '<ellipse cx="0.86" cy="-2.6" rx="0.7" ry="0.94" transform="rotate(9 0.86 -2.6)"/>' +
         '<ellipse cx="2.35" cy="-1.35" rx="0.68" ry="0.92" transform="rotate(28 2.35 -1.35)"/>' +
         '<ellipse class="c-tut-shine" cx="-1.1" cy="0.25" rx="0.45" ry="0.28" transform="rotate(-28 -1.1 0.25)"/>' +
-        '</g></g>');
-      out.push('</g>');
+        '</g></g></g>');
     }
-    // 터치 영역 (맨 위)
     for (c = 0; c < n * n; c++) {
       out.push('<rect class="c-hit" data-cell="' + c + '" x="' + (ox + (c % n) * cs) + '" y="' + (oy + Math.floor(c / n) * cs) + '" width="' + cs + '" height="' + cs + '"/>');
     }
     out.push('</svg>');
     return out.join('');
+  }
+
+  function renderItemBar() {
+    var bar = $('item-bar');
+    if (!bar) return;
+    var tutLocked = !!(game && ((game.tut && game.tut.active) || game.tutPending || game.solved));
+    bar.classList.toggle('tut-locked', tutLocked);
+    var exempt = !!(game && heartsExempt(game.puzzle));
+    ['magnifier', 'shield', 'compass'].forEach(function (id) {
+      var slot = $('item-' + id), cntEl = $('cnt-' + id);
+      var cnt = save.inventory[id] || 0;
+      if (cntEl) cntEl.textContent = cnt > 0 ? '×' + cnt : '0';
+      if (slot) {
+        slot.classList.toggle('empty', cnt <= 0);
+        slot.classList.toggle('armed', id === 'shield' && !!(game && game.shieldArmed));
+        slot.classList.toggle('exempt', id === 'shield' && exempt);
+        slot.disabled = tutLocked;
+      }
+    });
   }
 
   function refreshGame() {
@@ -950,27 +1556,187 @@
       axBtn.setAttribute('aria-pressed', save.settings.autoX ? 'true' : 'false');
       $('autox-state').textContent = save.settings.autoX ? 'ON' : 'OFF';
     }
-    var chip = $('hint-chip');
-    if (chip) chip.textContent = save.hintTickets > 0 ? '힌트권 ' + save.hintTickets : '광고';
-    $('btn-undo').disabled = tutOn || tutPending || game.undo.length === 0 || game.solved;
-    $('btn-hint').disabled = tutOn || tutPending || game.solved;
+    // 2단계 힌트 버튼 라벨
+    var isStep2 = !!(game.pendingHint && game.pendingHint.sig === boardSig());
+    var hBtn = $('btn-hint'), hLbl = $('hint-label'), chip = $('hint-chip');
+    if (hBtn) hBtn.classList.toggle('step2', isStep2);
+    if (hLbl) hLbl.textContent = isStep2 ? '힌트 배치' : '힌트';
+    if (chip) chip.textContent = isStep2 ? (save.hintTickets > 0 ? '힌트권 ' + save.hintTickets : '배치') : (save.hintTickets > 0 ? '이유 · 힌트권 ' + save.hintTickets : '이유 보기');
+
+    var undoBtn = $('btn-undo');
+    if (undoBtn) {
+      undoBtn.disabled = tutOn || tutPending || game.undo.length === 0 || game.solved;
+      undoBtn.classList.toggle('undo-pulse', !!game.undoPulse && !undoBtn.disabled);
+    }
+    if (hBtn) hBtn.disabled = tutOn || tutPending || game.solved;
     ['x', 'star', 'cycle'].forEach(function (m) { $('mode-' + m).disabled = tutOn || tutPending; });
     $('dock').classList.toggle('tut-locked', tutOn || tutPending);
     $('tutorial-bar').classList.toggle('hidden', !tutOn);
     if (tutOn) {
-      var bubble = $('tutorial-bubble');
-      var steps = tutorialSteps(); var txt = steps[Math.min(game.tut.step, steps.length - 1)];
+      var bubble = $('tutorial-bubble'), steps = tutorialSteps();
+      var txt = steps[Math.min(game.tut.step, steps.length - 1)];
       if (bubble.textContent !== txt) {
         bubble.textContent = txt;
-        bubble.classList.remove('bump');
-        void bubble.offsetWidth;
-        bubble.classList.add('bump');
+        bubble.classList.remove('bump'); void bubble.offsetWidth; bubble.classList.add('bump');
       }
     }
+    renderItemBar();
     updateTip();
     return ev;
   }
 
+  // ───────────────────────────── 아이템 3종 사용 ─────────────────────────────
+  function onItemClick(id) {
+    if (!game || game.solved || game.tutPending || (game.tut && game.tut.active)) return;
+    var meta = ITEM_META[id];
+    if (!meta) return;
+    if (id === 'shield' && heartsExempt(game.puzzle)) {
+      sfx('tap');
+      flashToast('1~' + BALANCE.hearts.exemptThroughStage + '판과 일일 퍼즐은 하트 면제예요!');
+      return;
+    }
+    if (id === 'shield' && game.shieldArmed) {
+      sfx('tap');
+      flashToast('아린의 방울이 이미 켜져 있어요!');
+      return;
+    }
+    var cnt = save.inventory[id] || 0;
+    if (cnt <= 0) {
+      sfx('tap');
+      var cost = BALANCE.dustShop[meta.costKey];
+      openShopModal(meta.name + '이(가) 없어요! 별가루 ' + cost + '개로 바꿀 수 있어요.', 'err', id);
+      return;
+    }
+    // 첫 사용 1회 확인 모달 (오터치 방지)
+    if (!save.itemTipsSeen[id]) {
+      sfx('tap');
+      openModal(
+        '<h2>' + ico(meta.icon) + ' ' + meta.name + ' 사용하기</h2>' +
+        '<p>' + meta.shortTip + '</p>' +
+        '<p style="font-size:12px">아이템을 써도 별점에 영향이 없어요. (다음부터는 바로 사용돼요)</p>' +
+        '<div class="modal-actions">' +
+        '<button type="button" class="btn ghost" id="item-confirm-cancel">취소</button>' +
+        '<button type="button" class="btn primary" id="item-confirm-go">사용하기</button>' +
+        '</div>', true);
+      $('item-confirm-cancel').addEventListener('click', closeModal);
+      $('item-confirm-go').addEventListener('click', function () {
+        save.itemTipsSeen[id] = true;
+        persist();
+        closeModal();
+        useItem(id);
+      });
+      return;
+    }
+    useItem(id);
+  }
+
+  function pickMagnifierCell(puzzle, marks) {
+    // 1) 2단계 힌트가 place-star면 그 칸 우선
+    if (game && game.pendingHint && game.pendingHint.sig === boardSig() &&
+        game.pendingHint.h && game.pendingHint.h.action === 'place-star' && marks[game.pendingHint.h.cell] === UNKNOWN) {
+      return game.pendingHint.h.cell;
+    }
+    // 2) findHint의 place-star 칸 우선
+    var h = Engine.findHint(puzzle, marks);
+    if (h && h.action === 'place-star' && marks[h.cell] === UNKNOWN) return h.cell;
+    // 3) 없으면 가장 제약이 많은 정답 빈 칸 (행·열·구역의 남은 UNKNOWN 합이 최소)
+    var n = puzzle.size, rowU = new Array(n).fill(0), colU = new Array(n).fill(0), regU = {};
+    for (var i = 0; i < n * n; i++) {
+      if (marks[i] !== UNKNOWN) continue;
+      rowU[Math.floor(i / n)]++; colU[i % n]++;
+      var g = puzzle.regions[i]; regU[g] = (regU[g] || 0) + 1;
+    }
+    var best = -1, bestConstraint = 99999;
+    for (var k = 0; k < puzzle.solution.length; k++) {
+      var c = puzzle.solution[k];
+      if (marks[c] !== UNKNOWN) continue;
+      var score = rowU[Math.floor(c / n)] + colU[c % n] + (regU[puzzle.regions[c]] || 0);
+      if (score < bestConstraint) { bestConstraint = score; best = c; }
+    }
+    return best;
+  }
+
+  function useItem(id) {
+    if (!game || game.solved || (save.inventory[id] || 0) <= 0) return false;
+    var p = game.puzzle;
+    game.lastActionAt = Date.now();
+    game.coachPopCells = [];
+
+    if (id === 'magnifier') {
+      var target = pickMagnifierCell(p, game.marks);
+      if (target < 0) { flashToast('지금 밝힐 별이 없어요'); return false; }
+      save.inventory.magnifier--;
+      var entry = { c: target, prev: UNKNOWN, auto: [], prevAuto: false };
+      game.undo.push(entry);
+      game.marks[target] = STAR;
+      if (game.autoCells) delete game.autoCells[target];
+      entry.auto = applyAutoX(target);
+      game.animCell = target;
+      game.hintCell = target;
+      game.hintFocus = null;
+      game.pendingHint = null;
+      game.undoPulse = false;
+      game.lastMoveCorrectStar = true;
+      persist();
+      sfx('hint'); haptic(12);
+      flashToast('달빛 돋보기로 별을 밝혔어요!');
+      track('item_used', { item: 'magnifier', stage: p.no || 0 });
+      refreshGame();
+      if (Engine.evaluateBoard(p, game.marks).win) onWin();
+      return true;
+    }
+
+    if (id === 'shield') {
+      if (heartsExempt(p) || game.shieldArmed) return false;
+      save.inventory.shield--;
+      game.shieldArmed = true;
+      persist();
+      sfx('bell'); haptic(10);
+      flashToast('아린의 방울이 다음 실수와 노미스를 지켜 줘요!');
+      track('item_used', { item: 'shield', stage: p.no || 0 });
+      renderItemBar();
+      return true;
+    }
+
+    if (id === 'compass') {
+      var ev = Engine.evaluateBoard(p, game.marks);
+      // 리뷰 확정: 찍을 칸 3개 이상인 미완성 구역 중 최소, 없으면 소비 없이 토스트
+      var gid = pickGuideRegion(p, ev, BALANCE.items.compassMinCells);
+      if (gid < 0) {
+        flashToast('발자국을 3칸 이상 찍을 구역이 없어요');
+        return false;
+      }
+      var solSet = {};
+      for (var k = 0; k < p.solution.length; k++) solSet[p.solution[k]] = true;
+      var added = [];
+      for (var c = 0; c < p.size * p.size; c++) {
+        if (p.regions[c] === gid && !solSet[c] && game.marks[c] === UNKNOWN) {
+          game.marks[c] = EMPTY;
+          game.autoCells[c] = 1;
+          added.push(c);
+        }
+      }
+      if (added.length < BALANCE.items.compassMinCells) {
+        flashToast('발자국을 3칸 이상 찍을 구역이 없어요');
+        return false;
+      }
+      save.inventory.compass--;
+      game.undo.push({ kind: 'compass', region: gid, auto: added, prevAuto: false });
+      game.coachPopCells = added;
+      game.hintFocus = { type: 'region', id: gid };
+      game.pendingHint = null;
+      game.lastMoveCorrectStar = false;
+      persist();
+      sfx('hint'); haptic(12);
+      flashToast('반짝이는 구역에 발자국 ' + added.length + '칸을 찍었어요!');
+      track('item_used', { item: 'compass', stage: p.no || 0, cells: added.length });
+      refreshGame();
+      return true;
+    }
+    return false;
+  }
+
+  // ───────────────────────────── 셀 탭 · 튜토리얼 · 2/3판 코치 · 실행취소 · 2단계 힌트 ─────────────────────────────
   function onCellTap(c) {
     if (!game || game.solved || game.tutPending) return;
     if (game.tut && game.tut.active) { onTutorialTap(c); return; }
@@ -982,15 +1748,10 @@
     applyChange(c, next);
   }
 
-  // ── 스테이지 1 튜토리얼: 반짝이는 칸 1탭 = ★ 배치 + 같은 행·열·구역·주변 8칸 자동 × ──
   function onTutorialTap(c) {
     var p = game.puzzle, step = game.tut.step;
     var target = p.solution[Math.min(step, p.solution.length - 1)];
-    if (c !== target) {
-      sfx('tap'); haptic(8);
-      flashToast('반짝이는 칸을 눌러 보세요!');
-      return;
-    }
+    if (c !== target) { sfx('tap'); haptic(8); flashToast('반짝이는 칸을 눌러 보세요!'); return; }
     game.marks[c] = STAR;
     var n = p.size, r0 = Math.floor(c / n), c0 = c % n, reg = p.regions[c], added = [];
     for (var i = 0; i < n * n; i++) {
@@ -998,33 +1759,26 @@
       var r = Math.floor(i / n), cc = i % n;
       if (r === r0 || cc === c0 || p.regions[i] === reg || (Math.abs(r - r0) <= 1 && Math.abs(cc - c0) <= 1)) {
         game.marks[i] = EMPTY;
-        if (game.autoCells) game.autoCells[i] = 1; // v0.4.1: 자동 제외 발자국(연한 라벤더) 구분
+        if (game.autoCells) game.autoCells[i] = 1;
         added.push(i);
       }
     }
-    game.animCell = c;
-    game.hintCell = -1;
-    game.xAnimCells = added;
+    game.animCell = c; game.hintCell = -1; game.xAnimCells = added;
     game.tut.step = step + 1;
     sfx('star'); haptic(12);
     refreshGame();
-    var ev = Engine.evaluateBoard(p, game.marks);
-    if (ev.win) onWin();
+    if (Engine.evaluateBoard(p, game.marks).win) onWin();
   }
 
   function skipTutorial() {
     if (!game || !game.tut || !game.tut.active) return;
-    game.tut = null;
-    game.xAnimCells = [];
+    game.tut = null; game.xAnimCells = [];
     save.tutorialDone = true; persist();
     track('tutorial_skip', { where: 'bar' });
-    sfx('tap');
-    setMode('star');
-    refreshGame();
+    sfx('tap'); setMode('star'); refreshGame();
     flashToast('튜토리얼을 건너뛰었어요. ★ 배치 모드로 자유롭게 풀어 보세요!');
   }
 
-  // ── v0.1.5: 튜토리얼 시작 전 "완성 예시 카드" — 스테이지 1 정답 배치를 그대로 미니 보드로 ──
   function tutorialExampleSvg(p) {
     var n = p.size, cs = 16, pad = 5, total = n * cs + pad * 2, out = [];
     var isStar = {}; for (var k = 0; k < p.solution.length; k++) isStar[p.solution[k]] = true;
@@ -1040,15 +1794,15 @@
       '</g></symbol>' +
       '<filter id="exGlow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="1.1" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
       '</defs>');
-    out.push('<rect x="' + pad + '" y="' + pad + '" width="' + (n * cs) + '" height="' + (n * cs) + '" rx="2.6" fill="rgba(12,9,34,.72)"/>');
+    out.push('<rect x="' + pad + '" y="' + pad + '" width="' + (n * cs) + '" height="' + (n * cs) + '" rx="2.6" fill="rgba(24,19,64,.82)"/>');
     var c, r, cc, gid;
     for (c = 0; c < n * n; c++) {
       gid = p.regions[c]; r = Math.floor(c / n); cc = c % n;
-      out.push('<rect class="ex-region" x="' + (pad + cc * cs) + '" y="' + (pad + r * cs) + '" width="' + cs + '" height="' + cs + '" fill="' + REGION_COLORS[gid % REGION_COLORS.length] + '" fill-opacity=".56"/>');
+      out.push('<rect class="ex-region" x="' + (pad + cc * cs) + '" y="' + (pad + r * cs) + '" width="' + cs + '" height="' + cs + '" fill="' + REGION_COLORS[gid % REGION_COLORS.length] + '" fill-opacity=".58"/>');
     }
     var gp = '';
     for (var i = 1; i < n; i++) gp += 'M' + (pad + i * cs) + ' ' + pad + 'V' + (pad + n * cs) + 'M' + pad + ' ' + (pad + i * cs) + 'H' + (pad + n * cs);
-    out.push('<path d="' + gp + '" fill="none" stroke="rgba(255,255,255,.09)" stroke-width=".45"/>');
+    out.push('<path d="' + gp + '" fill="none" stroke="rgba(255,255,255,.14)" stroke-width=".5"/>');
     var bp = '';
     for (c = 0; c < n * n; c++) {
       r = Math.floor(c / n); cc = c % n; gid = p.regions[c];
@@ -1058,15 +1812,14 @@
       if (cc === 0 || p.regions[c - 1] !== gid) bp += 'M' + x0 + ' ' + y0 + 'v' + cs;
       if (cc === n - 1 || p.regions[c + 1] !== gid) bp += 'M' + (x0 + cs) + ' ' + y0 + 'v' + cs;
     }
-    out.push('<path class="ex-border" d="' + bp + '" fill="none" stroke="rgba(248,245,255,.95)" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>');
-    out.push('<rect x="' + pad + '" y="' + pad + '" width="' + (n * cs) + '" height="' + (n * cs) + '" rx="2.6" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1"/>');
+    out.push('<path class="ex-border" d="' + bp + '" fill="none" stroke="#fff9ec" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>');
+    out.push('<rect x="' + pad + '" y="' + pad + '" width="' + (n * cs) + '" height="' + (n * cs) + '" rx="2.6" fill="none" stroke="rgba(255,255,255,.68)" stroke-width="1"/>');
     for (c = 0; c < n * n; c++) {
       var cx = pad + (c % n + .5) * cs, cy = pad + (Math.floor(c / n) + .5) * cs;
       if (isStar[c]) {
         var sz = cs * 0.92;
-        out.push('<use class="ex-star" href="#exStar" x="' + fmt2(cx - sz / 2) + '" y="' + fmt2(cy - sz / 2) + '" width="' + fmt2(sz) + '" height="' + fmt2(sz) + '" fill="#fff0a0" stroke="rgba(90,50,0,.7)" stroke-width="6" paint-order="stroke" filter="url(#exGlow)"/>');
+        out.push('<use class="ex-star" href="#exStar" x="' + fmt2(cx - sz / 2) + '" y="' + fmt2(cy - sz / 2) + '" width="' + fmt2(sz) + '" height="' + fmt2(sz) + '" fill="#fff0a0" stroke="rgba(90,50,0,.78)" stroke-width="6" paint-order="stroke" filter="url(#exGlow)"/>');
       } else {
-        // v0.4.1: 예시 판의 제외 칸도 작은 냥이 발자국으로 통일
         var exPaw = cs * 0.38;
         out.push('<use href="#exPaw" x="' + fmt2(cx - exPaw / 2) + '" y="' + fmt2(cy - exPaw / 2) + '" width="' + fmt2(exPaw) + '" height="' + fmt2(exPaw) + '" fill="#d7bdf2" opacity=".55"/>');
       }
@@ -1077,10 +1830,13 @@
 
   function openTutorialExample() {
     var p = PUZZLES[0];
+    var lead = HAS_MULTI_STAR
+      ? '한 줄에 ★ 하나! (큰 판은 정해진 수만큼)<br>별끼리 옆·대각선은 안 붙어요.'
+      : '한 줄에 ★ 하나! 색 구역마다 ★ 하나!<br>별끼리 옆·대각선은 안 붙어요.';
     var html = '<div class="example-card">' +
-      '<div class="modal-head example-head"><img class="modal-arin" src="./assets/arin/arin_wave.png?v=0.4.1" alt="" aria-hidden="true"><h2>이렇게 놓으면 성공!</h2></div>' +
+      '<div class="modal-head example-head"><img class="modal-arin" src="./assets/arin/arin_wave.png?v=' + APP_VERSION + '" alt="" aria-hidden="true"><h2>이렇게 놓으면 성공!</h2></div>' +
       '<div class="example-board" id="example-board">' + tutorialExampleSvg(p) + '</div>' +
-      '<p class="example-lead">가로 · 세로 · 색깔 구역마다 별 1개!<br>별끼리 옆·대각선은 안 붙어요.</p>' +
+      '<p class="example-lead">' + lead + '</p>' +
       '<button type="button" class="btn primary block example-go" id="btn-example-go">따라 해 보기 →</button>' +
       '<button type="button" class="example-skip" id="btn-example-skip">건너뛰기</button>' +
       '</div>';
@@ -1088,35 +1844,22 @@
     $('btn-example-go').addEventListener('click', beginTutorialFromExample);
     $('btn-example-skip').addEventListener('click', skipTutorialFromExample);
   }
-
   function beginTutorialFromExample() {
     if (!game) return;
     closeModal();
-    game.tutPending = false;
-    game.tut = { active: true, step: 0 };
-    game.xAnimCells = [];
-    sfx('tap');
-    setMode('star');
-    startTimer();
-    refreshGame();
+    game.tutPending = false; game.tut = { active: true, step: 0 }; game.xAnimCells = [];
+    sfx('tap'); setMode('star'); startTimer(); refreshGame();
   }
-
   function skipTutorialFromExample() {
     if (!game) return;
     closeModal();
-    game.tutPending = false;
-    game.tut = null;
+    game.tutPending = false; game.tut = null;
     save.tutorialDone = true; persist();
     track('tutorial_skip', { where: 'example' });
-    sfx('tap');
-    setMode('star');
-    startTimer();
-    refreshGame();
+    sfx('tap'); setMode('star'); startTimer(); startIdleCheck(); refreshGame();
     flashToast('튜토리얼을 건너뛰었어요. ★ 배치 모드로 자유롭게 풀어 보세요!');
   }
 
-  // v0.3.0 자동 ×: 별 배치 시 주변 8칸 + (행·열·구역이 별 개수를 다 채웠으면) 그 줄 전체에 ×
-  // 2★판(8×8·10×10)에서도 규칙대로 동작한다. 되돌리기용으로 추가된 칸 목록을 반환.
   function applyAutoX(starCell) {
     var added = [];
     if (!save.settings.autoX) return added;
@@ -1129,7 +1872,7 @@
       if ((Math.abs(r - r0) <= 1 && Math.abs(cc - c0) <= 1) ||
           (rowFull && r === r0) || (colFull && cc === c0) || (regFull && p.regions[i] === reg)) {
         game.marks[i] = EMPTY;
-        if (game.autoCells) game.autoCells[i] = 1; // v0.4.1: 자동 제외 발자국 구분
+        if (game.autoCells) game.autoCells[i] = 1;
         added.push(i);
       }
     }
@@ -1137,7 +1880,6 @@
   }
 
   function applyChange(c, next) {
-    // 하트 0 + 면제 아닌 판: 별 배치만 차단 (× 표시·지우기·실행취소는 허용) + 회복 동선
     if (next === STAR && !heartsExempt(game.puzzle)) {
       syncHearts();
       if (save.hearts.count <= 0) {
@@ -1145,26 +1887,87 @@
         return;
       }
     }
-    // v0.4.1: 직접 찍은 ×는 수동 발자국(또렷한 크림/핑크) — 이전 자동 여부를 실행취소용으로 기억
     var entry = { c: c, prev: game.marks[c], auto: [], prevAuto: !!(game.autoCells && game.autoCells[c]) };
     game.undo.push(entry);
     game.marks[c] = next;
     if (game.autoCells) delete game.autoCells[c];
     game.animCell = c;
     game.hintCell = -1;
+    game.hintFocus = null;
+    game.pendingHint = null;
+    game.coachPopCells = [];
+    game.coachRegionDone = -1;
+    game.lastActionAt = Date.now();
     if (next === STAR) entry.auto = applyAutoX(c);
+
+    var p = game.puzzle, ev = Engine.evaluateBoard(p, game.marks);
+    var isStar = next === STAR;
+    var isWrong = isStar && p.solution.indexOf(c) === -1;
+    var inConflict = isStar && ev.conflict.indexOf(c) !== -1;
+
+    if (isStar && !isWrong && !inConflict) {
+      game.lastMoveCorrectStar = true;
+      game.sameMissCount = 0;
+      game.lastMissType = '';
+      game.undoPulse = false;
+      // 2판 단계별 가이드 (점진 페이딩: 앞 2칸만 링)
+      if (game.coach && game.coach.stage === 2 && !ev.win) {
+        var n = p.size, r0 = Math.floor(c / n), c0 = c % n;
+        var adjPaws = entry.auto.filter(function (i) {
+          return Math.abs(Math.floor(i / n) - r0) <= 1 && Math.abs((i % n) - c0) <= 1;
+        });
+        if (game.coach.phase === 'wait') {
+          game.coach.phase = 'guiding';
+          game.coachPopCells = adjPaws.length ? adjPaws : entry.auto;
+          showCoach('★ 옆·대각선 금지!', 4000);
+        }
+        if (game.coach.ringsShown < game.coach.maxRings) {
+          var nextRing = pickCoachAnswerCell(p, game.marks, null);
+          game.coach.ringCell = nextRing;
+          if (nextRing >= 0) game.coach.ringsShown++;
+        } else {
+          game.coach.ringCell = -1; // 페이딩 완료: 이후 스스로 배치
+        }
+      }
+      // 3판 단계별 가이드: 강조 구역 채우면 해제
+      if (game.coach && game.coach.stage === 3 && p.regions[c] === game.coach.regionId && ev.regionCounts[game.coach.regionId] >= p.stars) {
+        game.coachRegionDone = game.coach.regionId;
+        game.coach = null;
+        hideCoachNow();
+      }
+    } else {
+      game.lastMoveCorrectStar = false;
+    }
+
     sfx(next === STAR ? 'star' : next === EMPTY ? 'x' : 'erase');
     if (next === STAR) haptic(12);
     else if (next === EMPTY) haptic(5);
-    refreshGame();
-    var ev = Engine.evaluateBoard(game.puzzle, game.marks);
-    if (ev.conflict.length) haptic(25);
-    if (next === STAR && !ev.win) {
-      // 오답(정답 아닌 별) 또는 충돌 확정 시 하트 -1 (1~5판 면제 · 같은 칸 중복 차감 없음)
-      var isWrong = game.puzzle.solution.indexOf(c) === -1;
-      var inConflict = ev.conflict.indexOf(c) !== -1;
-      if (isWrong || inConflict) { sfx('wrong'); penalizeHeart(c, isWrong ? 'wrong-star' : 'conflict'); }
+
+    if (isStar && !ev.win && (isWrong || inConflict)) {
+      game.mistakes++;
+      sfx('wrong');
+      if (ev.conflict.length) haptic(25);
+      penalizeHeart(c, isWrong ? 'wrong-star' : 'conflict');
+      // 2·3판 오답 코치 + 실행취소 펄스 강조
+      if (game.coach && game.coach.stage === 2) {
+        game.undoPulse = true;
+        showCoach('발바닥 사이를 비워 봐!', 3800);
+      } else if (game.coach && game.coach.stage === 3) {
+        game.undoPulse = true;
+        showCoach('빛나는 칸을 봐!', 3800);
+      } else {
+        // 4판+ 같은 유형 실수 2회 시 질문형 1줄 힌트
+        var mType = classifyMissType(p, game.marks, c, ev);
+        if (mType === game.lastMissType) game.sameMissCount++;
+        else { game.lastMissType = mType; game.sameMissCount = 1; }
+        if (game.sameMissCount >= 2 && canFireAutoHint(Date.now())) {
+          game.sameMissCount = 0;
+          fireAutoHint(Date.now(), 'same-miss');
+        }
+      }
     }
+
+    refreshGame();
     if (ev.win) onWin();
   }
 
@@ -1172,13 +1975,32 @@
     if (!game || game.solved) return;
     var last = game.undo.pop();
     if (!last) return;
+    game.lastActionAt = Date.now();
+    game.lastMoveCorrectStar = false;
+    game.undoPulse = false;
+    game.hintFocus = null;
+    game.pendingHint = null;
+    game.coachPopCells = [];
+    // 별의 나침반 전용 undo 분기 (환급 없음)
+    if (last.kind === 'compass') {
+      if (last.auto) {
+        last.auto.forEach(function (i) {
+          if (game.marks[i] === EMPTY) {
+            game.marks[i] = UNKNOWN;
+            if (game.autoCells) delete game.autoCells[i];
+          }
+        });
+      }
+      game.animCell = -1; game.hintCell = -1;
+      sfx('erase');
+      refreshGame();
+      return;
+    }
     game.marks[last.c] = last.prev;
-    // v0.4.1: 실행취소 복원 시 자동/수동 발자국 성격도 되돌린다
     if (game.autoCells) {
       if (last.prev === EMPTY && last.prevAuto) game.autoCells[last.c] = 1; else delete game.autoCells[last.c];
     }
     if (last.auto) last.auto.forEach(function (i) { if (game.marks[i] === EMPTY) { game.marks[i] = UNKNOWN; if (game.autoCells) delete game.autoCells[i]; } });
-    // v0.4.0 교정 힌트 실행취소: 오답 별과 함께 지웠던 자동 ×를 되살린다
     if (last.restoreAuto) {
       last.restoreAuto.forEach(function (i) { if (game.marks[i] === UNKNOWN) { game.marks[i] = EMPTY; if (game.autoCells) game.autoCells[i] = 1; } });
       game.undo.forEach(function (e) { if (e.c === last.c && e.correctedByHint) delete e.correctedByHint; });
@@ -1188,55 +2010,66 @@
     refreshGame();
   }
 
+  // ── 2단계 힌트 (이유 먼저 → 다음 탭에 배치) ──
   function onHintClick() {
     if (!game || game.solved) return;
     sfx('tap');
-    // v0.3.0: 잘못 놓은 별 교정(wrong-star)은 광고·힌트권 없이 즉시 무료
+    game.lastActionAt = Date.now();
     var peek = Engine.findHint(game.puzzle, game.marks);
-    if (peek && peek.kind === 'wrong-star') {
-      applyHint();
-      flashToast('잘못 놓은 별 교정은 무료예요! ×표시로 바꿨어요.');
+    if (!peek) { flashToast('더 알려줄 힌트가 없어요. 거의 다 왔어요!'); return; }
+    // 잘못 놓은 별 교정은 즉시 무료 (v0.4.0 보존)
+    if (peek.kind === 'wrong-star') {
+      applyHint(peek, analyzeHintReason(game.puzzle, game.marks, peek, false));
+      flashToast('잘못 놓은 별 교정은 무료예요! 발자국으로 바꿨어요.');
       return;
     }
+    var sig = boardSig();
+    // 1단계: 이유 먼저 (행/열/구역 하이라이트 + 1줄 이유)
+    if (!game.pendingHint || game.pendingHint.sig !== sig) {
+      var reason = analyzeHintReason(game.puzzle, game.marks, peek, false);
+      game.pendingHint = { h: peek, reason: reason, sig: sig };
+      game.hintFocus = reason.focus;
+      showCoach(reason.text, 4500);
+      flashToast(reason.text + ' (한 번 더 누르면 배치)');
+      refreshGame();
+      return;
+    }
+    // 2단계: 실제 배치 (힌트권 우선, 없으면 즉시 배치 또는 목업 광고)
+    var saved = game.pendingHint;
+    game.pendingHint = null;
     if (save.hintTickets > 0) {
       save.hintTickets--; persist();
       track('hint_ticket_used', { left: save.hintTickets });
-      applyHint();
+      applyHint(saved.h, saved.reason);
       return;
     }
-    Ads.showRewarded('hint').then(function (res) {
-      if (!res.completed) { flashToast('힌트를 받으려면 광고를 끝까지 봐야 해요.'); return; }
-      applyHint();
-    });
+    // v0.5.0: 별점 힌트 1회 카운트로 직접 배치 (좌절 시점 강제 광고 배제)
+    applyHint(saved.h, saved.reason);
   }
 
-  function applyHint() {
+  function applyHint(preHint, preReason) {
     if (!game || game.solved) return;
-    var h = Engine.findHint(game.puzzle, game.marks);
+    var h = preHint || Engine.findHint(game.puzzle, game.marks);
     if (!h) { flashToast('더 알려줄 힌트가 없어요. 거의 다 왔어요!'); return; }
+    var reason = preReason || analyzeHintReason(game.puzzle, game.marks, h, false);
     game.hintUsed++; save.stats.hints++;
-    track('hint_used', { stage: game.puzzle.no, kind: h.kind || 'hint' });
+    track('hint_used', { stage: game.puzzle.no || 0, kind: h.kind || 'hint' });
     var hEntry = { c: h.cell, prev: game.marks[h.cell], auto: [], restoreAuto: [], prevAuto: !!(game.autoCells && game.autoCells[h.cell]) };
     game.undo.push(hEntry);
     game.marks[h.cell] = (h.action === 'place-star') ? STAR : EMPTY;
     if (game.autoCells) delete game.autoCells[h.cell];
     if (h.action === 'place-star') hEntry.auto = applyAutoX(h.cell);
     if (h.kind === 'wrong-star') {
-      // v0.4.0 버그 수정: 오답 별이 만든 자동 ×까지 함께 정리한다.
-      // 다른 별(아직 판에 있는 별)이 만든 자동 ×와 사용자가 직접 찍은 ×는 건드리지 않는다.
       var mine = {}, keep = {}, cand = {};
       game.undo.forEach(function (e) {
-        if (!e.auto) return;
+        if (!e.auto || e.c === undefined) return; // compass 항목 보호
         var isMine = (e.c === h.cell && e !== hEntry);
-        if (isMine) e.correctedByHint = true; // 교정된 오답 별의 자동 × 는 유효성을 잃는다
+        if (isMine) e.correctedByHint = true;
         e.auto.forEach(function (i) {
           if (isMine) mine[i] = true;
           else if (game.marks[e.c] === STAR) keep[i] = true;
         });
       });
-      // v0.4.0 보강(자두 검수): 오답 별보다 먼저 놓여 그 별에 가려 기록되지 않은 다른 별의 자동 ×,
-      // 그리고 앞서 교정된 오답 별이 남긴 자동 × 도 현재 판에 남은 별 기준으로 다시 계산해
-      // 유효한 × 표시(배제 칸)면 보존하고 아니면 정리한다.
       var wp = game.puzzle, wn = wp.size, wps = wp.stars, wreg = wp.regions;
       var evKeep = Engine.evaluateBoard(wp, game.marks);
       for (var ks = 0; ks < wn * wn; ks++) {
@@ -1250,7 +2083,7 @@
         }
       }
       game.undo.forEach(function (e) {
-        if (!e.auto || !e.auto.length) return;
+        if (!e.auto || !e.auto.length || e.c === undefined) return;
         if (game.marks[e.c] === STAR || e.correctedByHint) e.auto.forEach(function (i) { if (!keep[i]) cand[i] = true; });
       });
       Object.keys(mine).forEach(function (k) { if (!keep[k]) cand[k] = true; });
@@ -1260,22 +2093,40 @@
       });
     }
     game.animCell = h.cell; game.hintCell = h.cell;
+    game.hintFocus = null; game.pendingHint = null;
     persist();
     sfx('hint');
-    flashToast(h.text);
+    var msg = reason ? reason.text : h.text;
+    flashToast(msg);
     refreshGame();
-    var ev = Engine.evaluateBoard(game.puzzle, game.marks);
-    if (ev.win) onWin();
+    if (Engine.evaluateBoard(game.puzzle, game.marks).win) onWin();
   }
 
-  // ───────────────────────────── 승리 ─────────────────────────────
+  // ───────────────────────────── 승리 · 보상 아이템 · 일일 공유 ─────────────────────────────
+  function grantItem(id, amount) {
+    save.inventory[id] = Math.min(BALANCE.items.maxStack, (save.inventory[id] || 0) + (amount || 1));
+  }
+
+  function buildDailyShareText(p, rating, mistakes, elapsedSec, cat) {
+    var shortDay = (p.date || dateStr(new Date())).slice(5).replace('-', '/');
+    var stars = '★'.repeat(rating) + '☆'.repeat(Math.max(0, 3 - rating));
+    var mm = Math.floor(elapsedSec / 60), ss = ('0' + (elapsedSec % 60)).slice(-2);
+    return '스타캣 ' + shortDay + ' ' + stars + ' · 실수 ' + mistakes + ' · ' + mm + ':' + ss +
+      (cat ? '\n오늘의 수호 고양이 「' + cat.name + '」' : '');
+  }
+
   function onWin() {
     if (!game || game.solved) return;
     game.solved = true;
+    game.shieldArmed = false;
+    game.coach = null;
+    game.hintFocus = null;
+    game.pendingHint = null;
     game.elapsed = Math.floor((Date.now() - game.startedAt) / 1000);
-    stopTimer(); updateTimer();
+    stopTimer(); stopIdleCheck(); updateTimer(); hideCoachNow();
     var p = game.puzzle;
     var rating = game.hintUsed === 0 ? 3 : (game.hintUsed === 1 ? 2 : 1);
+    ui.justCleared = true;
 
     if (game.isDaily) {
       var prevDaily = save.dailyCleared[p.date];
@@ -1293,10 +2144,11 @@
       track('daily_clear', { date: p.date, rating: rating, hints: game.hintUsed, timeSec: game.elapsed });
       sfx('win'); haptic(30);
       refreshGame();
-      openWinModal({ newCat: -1, upgradeCat: -1, rating: rating, isDaily: true, dustGain: dustGain, dailyCat: (p.seed || 0) % Cats.list.length });
+      openWinModal({ newCat: -1, upgradeCat: -1, rating: rating, isDaily: true, dustGain: dustGain, dailyCat: (p.seed || 0) % Cats.list.length, itemRewards: [] });
       return;
     }
 
+    var isFirstClear = !save.cleared[p.id];
     var prev = save.cleared[p.id];
     save.cleared[p.id] = {
       rating: prev ? Math.max(prev.rating || 0, rating) : rating,
@@ -1309,16 +2161,52 @@
     var wasTut = !!(game.tut && game.tut.active);
     if (wasTut) { save.tutorialDone = true; game.tut = null; game.xAnimCells = []; }
 
-    var reward = { newCat: -1, upgradeCat: -1, rating: rating };
+    var itemRewards = [];
+    if (isFirstClear) {
+      // (a) 보물상자(3·6·9·…) & (d) 튜토리얼 선물(1·2·3판, 3판은 보물상자와 동일 1개)
+      if (p.no === 1) {
+        grantItem('magnifier', 1);
+        itemRewards.push({ label: '튜토리얼 선물', id: 'magnifier', tip: '게임 아래 아이템 칸에서 써 보세요!' });
+      } else if (p.no === 2) {
+        grantItem('shield', 1);
+        itemRewards.push({ label: '튜토리얼 선물', id: 'shield', tip: '6판부터 쓸 수 있어요! 실수 1회와 노미스를 지켜 줘요.' });
+      } else if (p.no === 3) {
+        grantItem('compass', 1);
+        itemRewards.push({ label: '튜토리얼 선물 · 보물상자', id: 'compass', tip: '별이 없는 칸에 발자국을 찍어 줘요!' });
+      } else if (p.no % 3 === 0) {
+        var chestId = CHEST_CYCLE[(p.no / 3 - 1) % CHEST_CYCLE.length];
+        grantItem(chestId, 1);
+        itemRewards.push({ label: '보물상자', id: chestId, tip: ITEM_META[chestId].shortTip });
+      }
+      // (b) 3연속 노미스 보너스 (하트 차감 0회, 방울 보호 포함)
+      if ((game.heartLosses || 0) === 0) {
+        save.stats.noMissStreak = (save.stats.noMissStreak || 0) + 1;
+        if (save.stats.noMissStreak >= BALANCE.items.noMissNeed) {
+          var bonusId = BALANCE.items.noMissCycle[(save.stats.noMissBonuses || 0) % BALANCE.items.noMissCycle.length];
+          grantItem(bonusId, 1);
+          save.stats.noMissStreak = 0;
+          save.stats.noMissBonuses = (save.stats.noMissBonuses || 0) + 1;
+          itemRewards.push({ label: '3연속 노미스 보너스', id: bonusId, tip: '실수 없이 3판을 연달아 깨서 받은 선물이에요!' });
+        }
+      } else {
+        save.stats.noMissStreak = 0;
+      }
+    }
+
+    var reward = { newCat: -1, upgradeCat: -1, rating: rating, itemRewards: itemRewards };
     if (p.no <= 12) {
       var ci = p.no - 1;
-      if (!(save.twinkle[ci] >= 1)) { save.twinkle[ci] = 1; reward.newCat = ci; }
+      if (!(save.twinkle[ci] >= 1)) {
+        save.twinkle[ci] = 1;
+        reward.newCat = ci;
+        if (ci > 0) ui.newCatDot = true;
+      }
     } else {
       var cj = (p.no - 13) % 12;
       if ((save.twinkle[cj] || 1) < 2) { save.twinkle[cj] = 2; reward.upgradeCat = cj; }
     }
     persist();
-    track('stage_clear', { stage: p.no, rating: rating, hints: game.hintUsed, timeSec: game.elapsed });
+    track('stage_clear', { stage: p.no, rating: rating, hints: game.hintUsed, timeSec: game.elapsed, firstClear: isFirstClear, items: itemRewards.map(function (r) { return r.id; }) });
     if (wasTut) track('tutorial_complete', { stage: p.no });
     sfx('win'); haptic(30);
     Ads.noteClear();
@@ -1326,7 +2214,7 @@
     openWinModal(reward);
   }
 
-  // ── 승리 모달 별자리 선 순차 이어짐 연출 (constellations.js 무변경, DOM SVG 확장) ──
+  // ── 승리 모달 별자리 선 순차 이어짐 연출 ──
   function enhanceConstellationDraw(container, cat) {
     if (!container || !cat || !Array.isArray(cat.edges) || !Array.isArray(cat.pts)) return;
     var svg = container.querySelector('.constellation-svg.draw');
@@ -1343,27 +2231,15 @@
       var d = 'M' + a[0] + ' ' + a[1] + 'L' + b[0] + ' ' + b[1];
       var delay = (0.12 + i * stepDelay).toFixed(2) + 's';
       var glow = document.createElementNS(NS, 'path');
-      glow.setAttribute('class', 'c-edge-glow');
-      glow.setAttribute('d', d);
-      glow.setAttribute('fill', 'none');
-      glow.setAttribute('stroke', cat.color);
-      glow.setAttribute('stroke-width', '3.6');
-      glow.setAttribute('stroke-linecap', 'round');
-      glow.setAttribute('pathLength', '1');
-      glow.style.animationDelay = delay;
-      grp.appendChild(glow);
-
+      glow.setAttribute('class', 'c-edge-glow'); glow.setAttribute('d', d); glow.setAttribute('fill', 'none');
+      glow.setAttribute('stroke', cat.color); glow.setAttribute('stroke-width', '3.6');
+      glow.setAttribute('stroke-linecap', 'round'); glow.setAttribute('pathLength', '1');
+      glow.style.animationDelay = delay; grp.appendChild(glow);
       var edge = document.createElementNS(NS, 'path');
-      edge.setAttribute('class', 'c-line c-edge');
-      edge.setAttribute('d', d);
-      edge.setAttribute('fill', 'none');
-      edge.setAttribute('stroke', cat.color);
-      edge.setAttribute('stroke-opacity', '0.92');
-      edge.setAttribute('stroke-width', '1.75');
-      edge.setAttribute('stroke-linecap', 'round');
-      edge.setAttribute('pathLength', '1');
-      edge.style.animationDelay = delay;
-      grp.appendChild(edge);
+      edge.setAttribute('class', 'c-line c-edge'); edge.setAttribute('d', d); edge.setAttribute('fill', 'none');
+      edge.setAttribute('stroke', cat.color); edge.setAttribute('stroke-opacity', '0.92');
+      edge.setAttribute('stroke-width', '1.75'); edge.setAttribute('stroke-linecap', 'round');
+      edge.setAttribute('pathLength', '1'); edge.style.animationDelay = delay; grp.appendChild(edge);
     }
     oldLine.parentNode.replaceChild(grp, oldLine);
   }
@@ -1384,10 +2260,8 @@
   }
 
   function openWinModal(reward) {
-    var p = game.puzzle, cats = Cats.list;
-    var animCat = null;
-    // v0.3.1: 아린 최종 에셋 — 일반 클리어는 활짝 웃는 happy, 일일 퍼즐 완성은 점프(jump)
-    var winArin = reward.isDaily ? './assets/arin/arin_jump.png?v=0.4.1' : './assets/arin/arin_happy.png?v=0.4.1';
+    var p = game.puzzle, cats = Cats.list, animCat = null;
+    var winArin = reward.isDaily ? './assets/arin/arin_jump.png?v=' + APP_VERSION : './assets/arin/arin_happy.png?v=' + APP_VERSION;
     var html = '<div class="modal-head win-head"><img class="modal-arin" src="' + winArin + '" alt="" aria-hidden="true">' +
       (reward.isDaily ? '<h2>' + ico('calendar') + ' 오늘의 퍼즐 완성!</h2>' : '<h2>' + ico('sparkle') + ' 별자리 완성!</h2>') + '</div>';
     if (reward.isDaily) {
@@ -1401,7 +2275,7 @@
       animCat = cat;
       html += '<div class="win-cat"><div class="wc-art">' + Cats.svg(cat, { uid: 'win', animate: true }) + '</div>' +
         '<div class="wc-name" style="color:' + cat.color + '">「' + cat.name + '」</div>' +
-        '<div class="wc-title">' + cat.title + ' · 도감에 새 고양이가 깨어났어요!</div></div>' +
+        '<div class="wc-title">' + cat.title + ' · 도감에 새 별자리가 깨어났어요!</div></div>' +
         '<p style="text-align:center">' + cat.desc + '</p>';
     } else if (reward.upgradeCat >= 0) {
       var cat2 = cats[reward.upgradeCat];
@@ -1419,96 +2293,109 @@
     var mm = Math.floor(game.elapsed / 60), ss = game.elapsed % 60;
     var timeStr = (mm > 0 ? mm + '분 ' : '') + ss + '초';
     var dustAmt = reward.dustGain || 5;
-    if (!reward.isDaily && p.no === 1) {
-      html += '<p class="stage-guide" style="text-align:left">다음 2판부터는 ★ 배치 모드로 시작해요 — 별을 놓으면 ×가 자동으로 쳐지고(토글로 끌 수 있어요), 하트는 5판까지 면제예요!</p>';
-    }
-    html += '<div class="win-rewards"><span>' + ico('sparkle') + ' 별가루 +' + dustAmt + '</span><span>시간 ' + timeStr + '</span><span>' + ico('flame') + ' 연속 ' + save.streak.count + '일</span></div>';
+    html += '<div class="win-rewards"><span>' + ico('sparkle') + ' 별가루 +' + dustAmt + '</span><span>시간 ' + timeStr + '</span><span>' + ico('flame') + ' 이번 주 ' + save.streak.weekDays.length + '/5일</span></div>';
 
-    // 전면광고 자리 (스테이지 11 이상) / 보상형 2배 자리
-    if (!reward.isDaily && p.no >= Ads.CONFIG.interstitialFromStageNo) {
-      html += '<div class="ad-slot"><span class="as-tag">전면광고 자리</span><span class="as-body">스테이지 ' + p.no + ' 클리어 · 테스트 모드(AdMob 미연동), 다음으로 넘어갈 때 1회 노출 예정</span></div>';
+    // 보상 아이템 획득 줄 (튜토리얼 선물 · 보물상자 · 3연속 노미스 보너스)
+    if (reward.itemRewards && reward.itemRewards.length) {
+      html += '<div class="win-item-box">';
+      reward.itemRewards.forEach(function (ir) {
+        var meta = ITEM_META[ir.id];
+        html += '<div class="win-item-row">' + ico(meta.icon) + ' <span>' + ir.label + ' · ' + meta.name + ' ×1</span></div>';
+        if (ir.tip) html += '<div class="win-item-tip">' + ir.tip + '</div>';
+      });
+      html += '</div>';
     }
-    html += '<div class="ad-slot" id="dust-ad-slot"><span class="as-tag">보상형 광고</span><span class="as-body">광고를 보면 별가루를 한 번 더 받아요 (테스트 모드)</span>' +
-      '<button type="button" class="btn primary" id="btn-dust2x">별가루 2배</button></div>';
+    html += '<p class="win-item-note">아이템을 써도 별점에 영향 없어요.</p>';
+
+    // 다음 목표 미리보기
+    if (!reward.isDaily) {
+      var nc = nextCatInfo();
+      if (nc) html += '<p class="win-next-preview">다음 해금: 「' + nc.cat.name + '」까지 ' + nc.remain + '판 남았어요</p>';
+    }
+
+    // 일일 퍼즐 선택적 텍스트 공유 버튼 (보상과 무관, 정답 위치 비노출)
+    if (reward.isDaily) {
+      html += '<div class="share-btn-row"><button type="button" class="btn ghost share-btn" id="btn-daily-share">' + ico('share') + ' 결과 공유하기</button></div>';
+    }
 
     var nextIdx = game.idx + 1;
     var hasNext = !reward.isDaily && nextIdx >= 0 && nextIdx < PUZZLES.length;
     html += '<div class="modal-actions">' +
-      '<button type="button" class="btn ghost" id="win-home">별지도로</button>' +
+      '<button type="button" class="btn ghost" id="win-home">홈으로</button>' +
       (hasNext ? '<button type="button" class="btn primary" id="win-next">다음 스테이지 →</button>' : '') +
       '</div>';
     openModal(html, false);
     if (animCat) enhanceConstellationDraw($('modal-root'), animCat);
 
-    var dustClaimed = false;
-    var dbtn = $('btn-dust2x');
-    if (dbtn) dbtn.addEventListener('click', function () {
-      if (dustClaimed) return;
-      dbtn.disabled = true;
-      Ads.showRewarded('dust2x').then(function (res) {
-        if (!res.completed) { dbtn.disabled = false; return; }
-        dustClaimed = true;
-        save.starDust += dustAmt; persist();
-        $('dust-ad-slot').innerHTML = '<span class="as-tag">받았어요</span><span class="as-body">' + ico('sparkle') + ' 별가루 +' + dustAmt + ' 를 더 받았어요!</span>';
-        sfx('star');
+    var shareBtn = $('btn-daily-share');
+    if (shareBtn) {
+      shareBtn.addEventListener('click', function () {
+        var shareText = buildDailyShareText(p, reward.rating, game.mistakes || 0, game.elapsed, animCat);
+        track('daily_share', { date: p.date });
+        if (navigator.share) {
+          navigator.share({ title: '스타캣 오늘의 퍼즐', text: shareText }).catch(function () {});
+        } else if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(shareText).then(function () { note('공유 문구를 복사했어요!'); }).catch(function () { fallbackCopy(shareText); });
+        } else {
+          fallbackCopy(shareText);
+        }
       });
-    });
+    }
     $('win-home').addEventListener('click', function () { closeModal(); showScreen('home'); });
     var nb = $('win-next');
-    if (nb) nb.addEventListener('click', function () { goNext(nextIdx); });
+    if (nb) nb.addEventListener('click', function () { closeModal(); openStage(nextIdx); });
   }
 
-  function goNext(nextIdx) {
-    closeModal();
-    var p = game ? game.puzzle : null;
-    if (p && Ads.shouldShowInterstitial(p.no)) {
-      Ads.showInterstitial('clear').then(function () { openStage(nextIdx); });
-    } else {
-      openStage(nextIdx);
-    }
+  function fallbackCopy(text) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.style.cssText = 'position:fixed;opacity:0';
+      document.body.appendChild(ta); ta.select(); document.execCommand('copy');
+      document.body.removeChild(ta);
+      note('공유 문구를 복사했어요!');
+    } catch (e) { note('공유 문구를 복사하지 못했어요.'); }
   }
 
-  // 규칙 모달 (규칙 시각화 미니 그림 3종)
   function ruleSvg(kind) {
     if (kind === 'cols') {
-      return '<svg viewBox="0 0 54 54"><rect x="4" y="4" width="46" height="46" rx="8" fill="rgba(142,197,255,.18)" stroke="rgba(255,255,255,.5)" stroke-width="1.5"/>' +
-        '<path d="M4 23h46M4 31h46M23 4v46M31 4v46" stroke="rgba(255,255,255,.25)" stroke-width="1"/>' +
+      return '<svg viewBox="0 0 54 54"><rect x="4" y="4" width="46" height="46" rx="8" fill="rgba(142,197,255,.22)" stroke="rgba(255,255,255,.65)" stroke-width="1.5"/>' +
+        '<path d="M4 23h46M4 31h46M23 4v46M31 4v46" stroke="rgba(255,255,255,.32)" stroke-width="1"/>' +
         '<path d="M27 9 l3.2 6.6 7.3 .9 -5.4 5 1.5 7.2 -6.6 -3.7 -6.6 3.7 1.5 -7.2 -5.4 -5 7.3 -.9 Z" fill="#ffe27a"/>' +
         '<path d="M10 36 l3 6 6 .7 -4.5 4.2 1.2 6 -5.7 -3.2 -5.7 3.2 1.2 -6 -4.5 -4.2 6 -.7 Z" fill="#ffb7d5" transform="translate(3 2) scale(.72)"/>' +
         '<path d="M44 36 l3 6 6 .7 -4.5 4.2 1.2 6 -5.7 -3.2 -5.7 3.2 1.2 -6 -4.5 -4.2 6 -.7 Z" fill="#ffb7d5" transform="translate(-14 2) scale(.72)"/></svg>';
     }
     if (kind === 'dots') {
-      return '<svg viewBox="0 0 54 54"><rect x="12" y="12" width="38" height="38" rx="8" fill="rgba(255,226,122,.14)" stroke="rgba(255,255,255,.5)" stroke-width="1.5"/>' +
-        '<path d="M12 31h38M31 12v38" stroke="rgba(255,255,255,.25)" stroke-width="1"/>' +
+      return '<svg viewBox="0 0 54 54"><rect x="12" y="12" width="38" height="38" rx="8" fill="rgba(255,226,122,.18)" stroke="rgba(255,255,255,.65)" stroke-width="1.5"/>' +
+        '<path d="M12 31h38M31 12v38" stroke="rgba(255,255,255,.32)" stroke-width="1"/>' +
         '<path d="M21 18 l2.4 4.9 5.4 .7 -4 3.7 1.1 5.3 -4.9 -2.7 -4.8 2.7 1 -5.3 -3.9 -3.7 5.4 -.7 Z" fill="#ffe27a"/>' +
-        '<circle cx="21" cy="7" r="3" fill="#ffd45c"/><circle cx="41" cy="7" r="3" fill="rgba(255,255,255,.25)"/>' +
-        '<circle cx="6" cy="21" r="3" fill="#ffd45c"/><circle cx="6" cy="41" r="3" fill="#ff6b8a"/></svg>';
+        '<circle cx="21" cy="7" r="3" fill="#ffd45c"/><circle cx="41" cy="7" r="3" fill="rgba(255,255,255,.32)"/>' +
+        '<circle cx="6" cy="21" r="3" fill="#ffd45c"/><circle cx="6" cy="41" r="3" fill="#ff7b97"/></svg>';
     }
     if (kind === 'touch') {
-      return '<svg viewBox="0 0 54 54"><rect x="4" y="4" width="46" height="46" rx="8" fill="rgba(185,167,255,.16)" stroke="rgba(255,255,255,.5)" stroke-width="1.5"/>' +
+      return '<svg viewBox="0 0 54 54"><rect x="4" y="4" width="46" height="46" rx="8" fill="rgba(185,167,255,.22)" stroke="rgba(255,255,255,.65)" stroke-width="1.5"/>' +
         '<path d="M27 16 l4 8.3 9.2 1.1 -6.8 6.3 1.8 9 -8.2 -4.6 -8.2 4.6 1.8 -9 -6.8 -6.3 9.2 -1.1 Z" fill="#ffe27a"/>' +
-        '<g stroke="#ff6b8a" stroke-width="2.6" stroke-linecap="round">' +
+        '<g stroke="#ff7b97" stroke-width="2.6" stroke-linecap="round">' +
         '<path d="M11 11 l6 6 M17 11 l-6 6"/><path d="M37 11 l6 6 M43 11 l-6 6"/>' +
         '<path d="M11 37 l6 6 M17 37 l-6 6"/><path d="M37 37 l6 6 M43 37 l-6 6"/></g></svg>';
     }
-    return '<svg viewBox="0 0 54 54"><rect x="4" y="4" width="46" height="46" rx="8" fill="rgba(127,227,196,.16)" stroke="rgba(255,255,255,.5)" stroke-width="1.5"/>' +
-      '<path d="M13 28 l8 8 18 -20" fill="none" stroke="#a8f0dc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>' +
+    return '<svg viewBox="0 0 54 54"><rect x="4" y="4" width="46" height="46" rx="8" fill="rgba(127,227,196,.2)" stroke="rgba(255,255,255,.65)" stroke-width="1.5"/>' +
+      '<path d="M13 28 l8 8 18 -20" fill="none" stroke="#a8f4de" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>' +
       '<circle cx="41" cy="13" r="4" fill="#ffe27a"/><circle cx="12" cy="14" r="2.5" fill="#ffb7d5"/></svg>';
   }
 
   function openRulesModal() {
     var s = game ? game.puzzle.stars : 1;
-    var html = '<div class="modal-head rules-head"><img class="modal-arin sm" src="./assets/arin/arin_tutorial_badge.png?v=0.4.1" alt="" aria-hidden="true"><h2>스타캣 규칙</h2></div>' +
+    var html = '<div class="modal-head rules-head"><img class="modal-arin sm" src="./assets/arin/arin_tutorial_badge.png?v=' + APP_VERSION + '" alt="" aria-hidden="true"><h2>스타캣 규칙</h2></div>' +
       '<ul class="rules-list">' +
-      '<li><span class="ri">' + ruleSvg('cols') + '</span><span>모든 <b>행 · 열 · 구역</b>에 별을 정확히 <b>' + s + '개</b>씩 놓아요.</span></li>' +
+      '<li><span class="ri">' + ruleSvg('cols') + '</span><span>모든 <b>행 · 열 · 색 구역</b>에 별을 정확히 <b>' + s + '개</b>씩 놓아요. (8×8·10×10 큰 판은 2개)</span></li>' +
       '<li><span class="ri">' + ruleSvg('touch') + '</span><span>별끼리 <b>상하좌우 · 대각</b>으로 붙어 있으면 안 돼요. (주변 8칸은 모두 빈칸)</span></li>' +
-      '<li><span class="ri">' + ruleSvg('dots') + '</span><span>판 <b>줄 끝에 있는 작은 점 ●</b>은 그 행·열에 놓인 별 수예요. 점이 다 차면 그 줄 완성, <b>빨간 점</b>은 별이 너무 많다는 뜻이에요.</span></li>' +
+      '<li><span class="ri">' + ruleSvg('dots') + '</span><span>판 <b>줄 끝에 있는 작은 점 ●</b>은 그 행·열에 놓인 별 수예요. <b>빨간 점</b>은 별이 너무 많다는 뜻이에요.</span></li>' +
       '<li><span class="ri">' + ruleSvg('ok') + '</span><span>모든 행·열·구역이 딱 맞고 별이 붙지 않으면 <b>클리어!</b> 각 퍼즐의 정답은 <b>단 하나</b>예요.</span></li>' +
       '</ul>' +
-      '<p style="margin-top:10px">칸을 탭하면 ×표시(빈칸 확정) · 모드를 바꿔 ★를 놓아요. ×/★ 전환 모드는 × → ★ → 지우기 순서로 바뀌어요. 별을 놓으면 <b>자동 ×</b>가 쳐져요(토글로 끌 수 있어요).</p>' +
-      '<p>' + ico('heart') + ' 하트는 최대 ' + BALANCE.hearts.max + '개(고양이 목숨 9개) — 오답·충돌 확정 시 1개 줄지만 <b>1~' + BALANCE.hearts.exemptThroughStage + '판은 면제</b>예요. ' + BALANCE.hearts.recoverMinutes + '분마다 1개 회복, 자정에 가득 차요. 잘못 놓은 별 교정 힌트는 <b>광고 없이 무료</b>예요.</p>' +
+      '<p style="margin-top:10px">별을 놓으면 <b>자동 발자국</b>이 찍혀요(토글로 끌 수 있어요). 힌트는 먼저 <b>이유</b>를 보여 주고, 한 번 더 누르면 배치해요. 잘못 놓은 별 교정은 <b>무료</b>예요.</p>' +
+      '<p>' + ico('heart') + ' 하트는 최대 ' + BALANCE.hearts.max + '개 — 오답·충돌 확정 시 1개 줄지만 <b>1~' + BALANCE.hearts.exemptThroughStage + '판과 일일 퍼즐은 면제</b>예요. <b>' + BALANCE.hearts.recoverMinutes + '분마다 1개씩</b> 자동으로 회복돼요.</p>' +
       '<div class="modal-actions">' +
-      (game && game.idx === 0 ? '<button type="button" class="btn ghost" id="rules-tutorial">' + ico('sparkle') + ' 따라 하기 튜토리얼</button>' : '') +
+      (game && game.idx === 0 ? '<button type="button" class="btn ghost" id="rules-tutorial">' + ico('sparkle') + ' 따라 하기</button>' : '') +
       '<button type="button" class="btn ghost" id="rules-backup">' + ico('save') + ' 백업 · 복원</button>' +
       '<button type="button" class="btn primary" id="rules-close">알겠어요!</button></div>' +
       '<p class="rules-version">스타캣 v' + APP_VERSION + '</p>';
@@ -1519,128 +2406,105 @@
     if (rt) rt.addEventListener('click', function () { closeModal(); openStage(0, { tutorial: true, noHistory: true }); });
   }
 
-  // ── 진행 데이터 백업/복원 모달 (사용자 입력은 절대 innerHTML에 넣지 않음) ──
   function openBackupModal() {
     var html = '<h2>' + ico('save') + ' 진행 데이터 백업 · 복원</h2>' +
       '<p>서버 저장 없이 코드로 기기 간 진행 기록을 옮길 수 있어요.</p>' +
-      '<div class="backup-sec">' +
-      '<h3>내보내기 (현재 기록 코드)</h3>' +
+      '<div class="backup-sec"><h3>내보내기 (현재 기록 코드)</h3>' +
       '<textarea id="backup-export-code" class="backup-textarea" readonly aria-label="내보내기 백업 코드"></textarea>' +
       '<div class="backup-row"><button type="button" class="btn ghost" id="btn-backup-copy">코드 복사</button></div>' +
-      '<p class="backup-msg" id="backup-export-msg" role="status" aria-live="polite"></p>' +
-      '</div>' +
-      '<div class="backup-sec">' +
-      '<h3>불러오기 (백업 코드 붙여넣기)</h3>' +
+      '<p class="backup-msg" id="backup-export-msg" role="status" aria-live="polite"></p></div>' +
+      '<div class="backup-sec"><h3>불러오기 (백업 코드 붙여넣기)</h3>' +
       '<textarea id="backup-import-code" class="backup-textarea" placeholder="SC1:... 코드를 붙여넣어 주세요" aria-label="불러올 백업 코드"></textarea>' +
       '<div class="backup-row"><button type="button" class="btn primary" id="btn-backup-check">코드 검증하기</button></div>' +
       '<p class="backup-msg" id="backup-import-msg" role="status" aria-live="polite"></p>' +
       '<div id="backup-confirm-box" class="backup-confirm hidden">' +
       '<p id="backup-confirm-summary"></p>' +
-      '<div class="backup-row">' +
-      '<button type="button" class="btn ghost" id="btn-backup-cancel">취소</button>' +
-      '<button type="button" class="btn primary" id="btn-backup-apply">확인 · 덮어쓰기</button>' +
-      '</div></div></div>' +
+      '<div class="backup-row"><button type="button" class="btn ghost" id="btn-backup-cancel">취소</button>' +
+      '<button type="button" class="btn primary" id="btn-backup-apply">확인 · 덮어쓰기</button></div></div></div>' +
       '<div class="modal-actions"><button type="button" class="btn ghost" id="btn-backup-close">닫기</button></div>';
     openModal(html, true);
 
-    var exportEl = $('backup-export-code');
-    var exportMsg = $('backup-export-msg');
-    var importEl = $('backup-import-code');
-    var importMsg = $('backup-import-msg');
-    var confirmBox = $('backup-confirm-box');
-    var confirmSummary = $('backup-confirm-summary');
+    var exportEl = $('backup-export-code'), exportMsg = $('backup-export-msg');
+    var importEl = $('backup-import-code'), importMsg = $('backup-import-msg');
+    var confirmBox = $('backup-confirm-box'), confirmSummary = $('backup-confirm-summary');
     var pendingSave = null;
 
     exportEl.value = encodeSaveCode(save);
-
     $('btn-backup-copy').addEventListener('click', function () {
       var code = exportEl.value;
       function ok() { exportMsg.className = 'backup-msg ok'; exportMsg.textContent = '백업 코드를 복사했어요! 안전한 곳에 메모해 두세요.'; sfx('tap'); }
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(code).then(ok).catch(function () {
           exportEl.select();
-          try { document.execCommand('copy'); ok(); } catch (e) { exportMsg.className = 'backup-msg err'; exportMsg.textContent = '자동 복사에 실패했어요. 위 상자에서 직접 선택해 복사해 주세요.'; }
+          try { document.execCommand('copy'); ok(); } catch (e) { exportMsg.className = 'backup-msg err'; exportMsg.textContent = '자동 복사에 실패했어요. 위 상자에서 직접 복사해 주세요.'; }
         });
       } else {
         exportEl.select();
-        try { document.execCommand('copy'); ok(); } catch (e) { exportMsg.className = 'backup-msg err'; exportMsg.textContent = '위 상자에서 코드를 직접 선택해 복사해 주세요.'; }
+        try { document.execCommand('copy'); ok(); } catch (e) { exportMsg.className = 'backup-msg err'; exportMsg.textContent = '위 상자에서 코드를 직접 복사해 주세요.'; }
       }
     });
-
     $('btn-backup-check').addEventListener('click', function () {
       var res = decodeAndValidateSaveCode(importEl.value);
       if (!res.ok) {
-        pendingSave = null;
-        confirmBox.classList.add('hidden');
-        importMsg.className = 'backup-msg err';
-        importMsg.textContent = res.error;
-        sfx('erase');
-        return;
+        pendingSave = null; confirmBox.classList.add('hidden');
+        importMsg.className = 'backup-msg err'; importMsg.textContent = res.error;
+        sfx('erase'); return;
       }
       pendingSave = res.save;
       var cl = Object.keys(pendingSave.cleared).length;
-      var catsN = 0;
-      for (var i = 0; i < Cats.list.length; i++) if ((pendingSave.twinkle[i] || 0) >= 1) catsN++;
-      importMsg.className = 'backup-msg ok';
-      importMsg.textContent = '유효한 백업 코드예요! 아래 내용을 확인 후 적용하세요.';
-      confirmSummary.textContent = '클리어 ' + cl + '판 · 고양이 ' + catsN + '/' + Cats.list.length + ' · 별가루 ' + pendingSave.starDust + ' · 하트 ' + pendingSave.hearts.count + '/' + BALANCE.hearts.max + ' · 힌트권 ' + pendingSave.hintTickets + '장 · 연속 ' + (pendingSave.streak.count || 0) + '일 — 현재 기록을 이 백업으로 덮어쓸까요?';
-      confirmBox.classList.remove('hidden');
-      sfx('tap');
+      var catsN = 1;
+      for (var i = 1; i < Cats.list.length; i++) if ((pendingSave.twinkle[i] || 0) >= 1) catsN++;
+      var inv = pendingSave.inventory;
+      importMsg.className = 'backup-msg ok'; importMsg.textContent = '유효한 백업 코드예요! 아래 내용을 확인 후 적용하세요.';
+      confirmSummary.textContent = '클리어 ' + cl + '판 · 고양이 ' + catsN + '/' + Cats.list.length + ' · 별가루 ' + pendingSave.starDust +
+        ' · 하트 ' + pendingSave.hearts.count + '/' + BALANCE.hearts.max +
+        ' · 아이템(' + inv.magnifier + '/' + inv.shield + '/' + inv.compass + ') — 현재 기록을 이 백업으로 덮어쓸까요?';
+      confirmBox.classList.remove('hidden'); sfx('tap');
     });
-
-    $('btn-backup-cancel').addEventListener('click', function () {
-      pendingSave = null;
-      confirmBox.classList.add('hidden');
-      importMsg.textContent = '';
-    });
-
+    $('btn-backup-cancel').addEventListener('click', function () { pendingSave = null; confirmBox.classList.add('hidden'); importMsg.textContent = ''; });
     $('btn-backup-apply').addEventListener('click', function () {
       if (!pendingSave) return;
-      save = normalizeSave(pendingSave);
-      persist();
-      closeModal();
-      showScreen('home');
-      sfx('star');
+      save = normalizeSave(pendingSave); persist(); closeModal(); showScreen('home'); sfx('star');
       note('진행 데이터를 불러왔어요!');
     });
-
     $('btn-backup-close').addEventListener('click', closeModal);
   }
 
-  // ── 토스트 ──
+  // ── 토스트 (z-index 80, 탭바 위) ──
   var toastTimer = null;
   function flashToast(text) {
     var t = $('toast');
+    if (!t) return;
     t.textContent = text;
     t.classList.add('show');
     if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2400);
+    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2500);
   }
-  function note(text) { // 홈 등에서 잠깐 뜨는 알림
+  function note(text) {
     var el = document.createElement('div');
-    el.className = 'toast show';
-    el.style.cssText = 'position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:70;max-width:86vw;';
+    el.className = 'toast show global-toast';
     el.textContent = text;
     document.body.appendChild(el);
     sfx('tap');
-    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 1800);
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 1900);
   }
 
   // ───────────────────────────── 이벤트 연결 ─────────────────────────────
   document.addEventListener('click', function (e) {
-    var t = e.target.closest ? e.target.closest('[data-stage], [data-cell], [data-tab], [data-cat], [data-mode]') : null;
+    var t = e.target.closest ? e.target.closest('[data-stage], [data-cell], [data-view], [data-cat], [data-mode], [data-item]') : null;
     if (!t) {
       if (e.target === $('modal-root') && modalDismissable) closeModal();
       return;
     }
     if (t.hasAttribute('data-stage')) { openStage(parseInt(t.getAttribute('data-stage'), 10)); return; }
     if (t.hasAttribute('data-cell')) { onCellTap(parseInt(t.getAttribute('data-cell'), 10)); return; }
-    if (t.hasAttribute('data-tab')) { switchTab(t.getAttribute('data-tab')); sfx('tap'); return; }
+    if (t.hasAttribute('data-view')) { switchView(t.getAttribute('data-view')); sfx('tap'); return; }
     if (t.hasAttribute('data-mode')) { setMode(t.getAttribute('data-mode')); sfx('tap'); return; }
+    if (t.hasAttribute('data-item')) { onItemClick(t.getAttribute('data-item')); return; }
     if (t.hasAttribute('data-cat')) {
-      var ci = parseInt(t.getAttribute('data-cat'), 10), tw = save.twinkle[ci] || 0;
-      if (tw >= 1) {
-        var cat = Cats.list[ci];
+      var ci = parseInt(t.getAttribute('data-cat'), 10);
+      if (isCatUnlocked(ci)) {
+        var cat = Cats.list[ci], tw = Math.max(1, save.twinkle[ci] || 0);
         openModal('<div class="win-cat"><div class="wc-art">' + Cats.svg(cat, { uid: 'detail' }) + '</div>' +
           '<div class="wc-name" style="color:' + cat.color + '">「' + cat.name + '」</div>' +
           '<div class="wc-title">' + cat.title + ' · 반짝임 ' + '✦'.repeat(Math.min(tw, 2)) + '✧'.repeat(Math.max(0, 2 - tw)) + '</div></div>' +
@@ -1654,81 +2518,67 @@
 
   $('btn-continue').addEventListener('click', function () {
     var n = nextStageIdx();
-    openStage(n >= 0 ? n : 0);
+    if (n < 0) { sfx('tap'); switchView('map'); return; }
+    var nextP = PUZZLES[n];
+    syncHearts();
+    if (!heartsExempt(nextP) && save.hearts.count <= 0) {
+      sfx('tap'); openShopModal('하트를 회복하면 스테이지 ' + nextP.no + '에 바로 도전할 수 있어요!', 'ok', 'heart-refill');
+      return;
+    }
+    openStage(n);
   });
-  var dailyBtnEl = $('btn-daily');
-  if (dailyBtnEl) dailyBtnEl.addEventListener('click', function () { sfx('tap'); openDailyPuzzle(); });
-  var backupBtnEl = $('btn-backup');
-  if (backupBtnEl) backupBtnEl.addEventListener('click', function () { sfx('tap'); openBackupModal(); });
+  var zhgP = $('zhg-practice'); if (zhgP) zhgP.addEventListener('click', function () { sfx('tap'); switchView('map'); });
+  var zhgD = $('zhg-daily'); if (zhgD) zhgD.addEventListener('click', function () { sfx('tap'); openDailyPuzzle(); });
+  var zhgC = $('zhg-collection'); if (zhgC) zhgC.addEventListener('click', function () { sfx('tap'); switchView('collection'); });
+  var sPillBtn = $('home-streak-pill'); if (sPillBtn) sPillBtn.addEventListener('click', function () { sfx('tap'); switchView('map'); });
+
+  var dailyBtnEl = $('btn-daily'); if (dailyBtnEl) dailyBtnEl.addEventListener('click', function () { sfx('tap'); openDailyPuzzle(); });
   var zoomBtnEl = $('btn-zoom');
-  if (zoomBtnEl) zoomBtnEl.addEventListener('click', function () {
-    if (!game) return;
-    sfx('tap'); haptic(6);
-    setZoom(!game.zoomed);
-  });
-  $('btn-sound').addEventListener('click', function () { sfx('tap'); openSoundModal(); });
-  // v0.4.0 BGM: 브라우저 정책상 첫 상호작용에서 AudioContext resume 후 시작
-  document.addEventListener('pointerdown', function () { if (save.settings.bgm) bgmStart(); }, { once: true });
+  if (zoomBtnEl) zoomBtnEl.addEventListener('click', function () { if (!game) return; sfx('tap'); haptic(6); setZoom(!game.zoomed); });
+  var settingsBtn = $('btn-settings'); if (settingsBtn) settingsBtn.addEventListener('click', function () { sfx('tap'); openSettingsModal(); });
+  $('btn-sound').addEventListener('click', quickToggleSound);
+  var rulesHomeBtn = $('btn-rules-home'); if (rulesHomeBtn) rulesHomeBtn.addEventListener('click', function () { sfx('tap'); openRulesModal(); });
+  document.addEventListener('pointerdown', function () { if (save.settings.bgm && AudioEng) AudioEng.start(save.settings.bgmTheme); }, { once: true });
   $('btn-back').addEventListener('click', function () { closeModal(); showScreen('home'); });
   $('btn-rules').addEventListener('click', function () { openRulesModal(); });
   $('btn-undo').addEventListener('click', onUndo);
-  ['hearts-home', 'hearts-game'].forEach(function (id) {
+  ['hearts-home', 'hearts-game', 'hud-dust'].forEach(function (id) {
     var el = $(id);
     if (el) el.addEventListener('click', function () { sfx('tap'); openShopModal(); });
   });
-  var shopBtnEl = $('btn-shop');
-  if (shopBtnEl) shopBtnEl.addEventListener('click', function () { sfx('tap'); openShopModal(); });
   var autoxBtnEl = $('btn-autox');
   if (autoxBtnEl) autoxBtnEl.addEventListener('click', function () {
     save.settings.autoX = !save.settings.autoX; persist(); sfx('tap'); haptic(6);
     refreshGame();
-    flashToast(save.settings.autoX ? '자동 × 켜짐 — 별을 놓으면 ×가 자동으로 쳐져요.' : '자동 × 꺼짐 — ×를 직접 표시해 주세요.');
+    flashToast(save.settings.autoX ? '자동 발자국 켜짐 — 별을 놓으면 발자국이 자동으로 찍혀요.' : '자동 발자국 꺼짐 — 직접 표시해 주세요.');
   });
   $('btn-hint').addEventListener('click', onHintClick);
   $('btn-tut-skip').addEventListener('click', skipTutorial);
   $('hero-pet').addEventListener('click', petTap);
 
-  // Android 뒤로 가기 버튼 대응 (게임 화면 → 홈)
   window.addEventListener('popstate', function () {
-    if (game && $('screen-game').classList.contains('active')) {
-      closeModal(); showScreen('home');
-    }
+    if (game && $('screen-game').classList.contains('active')) { closeModal(); showScreen('home'); }
   });
-  var _openStage = openStage;
-  openStage = function (idx, opts) { _openStage(idx, opts); if (!(opts && opts.noHistory)) { try { history.pushState({ screen: 'game' }, ''); } catch (e) { } } };
 
   // ── 서비스 워커 등록 + 새 버전 waiting 업데이트 배너 ──
   var swWaiting = null, swRefreshing = false;
-  function showSwUpdateBanner(worker) {
-    swWaiting = worker || swWaiting;
-    var banner = $('sw-update-banner');
-    if (banner) banner.classList.remove('hidden');
-  }
-  function hideSwUpdateBanner() {
-    var banner = $('sw-update-banner');
-    if (banner) banner.classList.add('hidden');
-  }
+  function showSwUpdateBanner(worker) { swWaiting = worker || swWaiting; var b = $('sw-update-banner'); if (b) b.classList.remove('hidden'); }
+  function hideSwUpdateBanner() { var b = $('sw-update-banner'); if (b) b.classList.add('hidden'); }
   var swApplyBtn = $('btn-sw-apply');
   if (swApplyBtn) swApplyBtn.addEventListener('click', function () {
     if (!swWaiting) { hideSwUpdateBanner(); return; }
-    swApplyBtn.disabled = true;
-    swApplyBtn.textContent = '적용 중…';
-    try { swWaiting.postMessage({ type: 'SKIP_WAITING' }); }
-    catch (e) { window.location.reload(); }
+    swApplyBtn.disabled = true; swApplyBtn.textContent = '적용 중…';
+    try { swWaiting.postMessage({ type: 'SKIP_WAITING' }); } catch (e) { window.location.reload(); }
   });
   var swDismissBtn = $('btn-sw-dismiss');
   if (swDismissBtn) swDismissBtn.addEventListener('click', function () { sfx('tap'); hideSwUpdateBanner(); });
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-    // v0.3.2: sw.js가 install에서 skipWaiting + activate에서 clients.claim을 호출한다.
-    // 첫 방문(컨트롤러 없음)에서는 claim에 따른 controllerchange가 와도 새로고침하지 않는다(이미 네트워크에서 새 파일을 받은 상태).
-    // 기존 컨트롤러가 새 SW로 교체된 경우에만 자동 새로고침해 새 index.html/자산을 즉시 보여 준다.
     var swHadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', function () {
       if (!swHadController) { swHadController = true; return; }
       if (swRefreshing) return;
-      swRefreshing = true;
-      window.location.reload();
+      swRefreshing = true; window.location.reload();
     });
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
@@ -1737,23 +2587,27 @@
           var nw = reg.installing;
           if (!nw) return;
           nw.addEventListener('statechange', function () {
-            if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-              showSwUpdateBanner(nw);
-            }
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) showSwUpdateBanner(nw);
           });
         });
-      }).catch(function () { /* 미지원/실패 시 온라인 모드로 동작 */ });
+      }).catch(function () {});
     });
   }
 
-  // 원격 데이터(data/*.json)가 새 버전으로 갱신되면 홈 화면을 다시 그린다 (게임 중에는 Remote가 보류)
-  function onRemoteData() {
-    if (isGameActive()) return;
-    renderHome();
-  }
+  function onRemoteData() { if (!isGameActive()) renderHome(); }
 
-  // 시작
+  // ───────────────────────────── 초기화 ─────────────────────────────
+  if (AudioEng) {
+    AudioEng.init({
+      isBgmOn: function () { return !!save.settings.bgm; },
+      isSfxOn: function () { return !!save.settings.sfx; },
+      isHomeView: function () { return $('screen-home').classList.contains('active') && ui.view === 'home'; },
+      initialTheme: save.settings.bgmTheme,
+      onThemeChange: function (tid) { save.settings.bgmTheme = tid; persist(); }
+    });
+  }
   Array.prototype.forEach.call(document.querySelectorAll('[data-ico]'), function (el) { el.innerHTML = ico(el.getAttribute('data-ico')); });
+  syncWeeklyStreak();
   syncHearts();
   setInterval(function () {
     var before = save.hearts.count;
@@ -1761,12 +2615,28 @@
     renderHearts();
     if (save.hearts.count > before && game && !game.solved) flashToast('하트가 1개 회복됐어요! (남은 하트 ' + save.hearts.count + '개)');
   }, 30000);
+
   petPlay('idle');
+  // 아린 생동감: 평소 8초마다 한 번씩 조용히 손인사 (prefers-reduced-motion 존중)
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reduceMotion) {
+    setInterval(function () {
+      if (petState === 'idle' && $('screen-home').classList.contains('active') && ui.view === 'home' && !document.hidden) {
+        petPlay('waving');
+      }
+    }, 8500);
+  }
+
   renderHome();
+  switchView('home');
+  setTimeout(checkStreakFreezePrompt, 450);
+
   window.__starcat = {
-    openStage: function (i) { openStage(i); },
+    openStage: function (i, o) { openStage(i, o); },
     openDaily: function () { openDailyPuzzle(); },
     openBackup: function () { openBackupModal(); },
+    openSettings: function () { openSettingsModal(); },
+    switchView: switchView,
     setZoom: setZoom,
     encodeSaveCode: encodeSaveCode,
     decodeAndValidateSaveCode: decodeAndValidateSaveCode,
@@ -1780,7 +2650,12 @@
     openShop: function () { openShopModal(); },
     openHeartRecovery: function (r) { openHeartRecoveryModal(r); },
     syncHearts: syncHearts,
-    audio: function () { return { bgm: save.settings.bgm, sfx: save.settings.sfx, bgmPlaying: !!bgmTimer, ctx: audioCtx ? audioCtx.state : 'none' }; },
+    useItem: useItem,
+    pickGuideRegion: pickGuideRegion,
+    analyzeHintReason: analyzeHintReason,
+    triggerIdleCheck: checkIdleHint,
+    buildDailyShareText: buildDailyShareText,
+    audio: function () { return AudioEng ? AudioEng.getState() : { bgm: save.settings.bgm, sfx: save.settings.sfx, theme: save.settings.bgmTheme }; },
     icons: Icons ? Icons.names : [],
     normalizeSave: normalizeSave,
     version: APP_VERSION

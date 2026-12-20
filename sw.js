@@ -1,50 +1,47 @@
-/* 스타캣 StarCat — Service Worker (v0.4.1 오프라인 PWA 캐시)
+/* 스타캣 StarCat — Service Worker (v0.5.0 오프라인 PWA 캐시)
  * 전략: 설치 시 앱 셸 전체를 HTTP 캐시를 건너뛰고(cache: 'reload') 새로 받아 precache → 요청은 캐시 우선(stale-while-revalidate).
- * v0.3.2: 캐시 무효화(?v=0.4.1) 전면 적용 — ASSETS 목록을 페이지·CSS·JS가 실제로 요청하는 URL(?v=0.4.1 포함)과 1:1 일치시킴.
- *         install에서 cache:'reload' fetch + self.skipWaiting() 즉시 호출해
- *         옛 starcat-v0.3.1 SW의 waiting UX 때문에 새로고침을 해도 바뀌지 않던 문제를 해소한다.
- *         activate에서 이전 starcat-* 캐시 전부 삭제 + self.clients.claim().
- * v0.2.0: SKIP_WAITING 메시지 핸들러 유지(이전 버전 페이지와의 호환).
- * GitHub Pages 하위 경로(/repo/)에서도 동작하도록 모든 경로는 상대 경로를 쓴다. */
-var VERSION = 'starcat-v0.4.1';
+ * install에서 cache:'reload' fetch + self.skipWaiting() 즉시 호출,
+ * activate에서 이전 starcat-* 캐시 전부 삭제 + self.clients.claim().
+ * /data/ 원격 데이터는 network-first, 오프라인 시 캐시 폴백. */
+var VERSION = 'starcat-v0.5.0';
 var ASSETS = [
   './',
   './index.html',
-  './privacy.html?v=0.4.1',
-  './manifest.json?v=0.4.1',
-  './css/style.css?v=0.4.1',
-  './fonts/starcat-hand.woff2?v=0.4.1',
-  './assets/arin_sheet.webp?v=0.4.1',
-  './assets/arin/arin_idle.png?v=0.4.1',
-  './assets/arin/arin_wave.png?v=0.4.1',
-  './assets/arin/arin_jump.png?v=0.4.1',
-  './assets/arin/arin_happy.png?v=0.4.1',
-  './assets/arin/arin_holdstar.png?v=0.4.1',
-  './assets/arin/arin_pout.png?v=0.4.1',
-  './assets/arin/arin_sleep.png?v=0.4.1',
-  './assets/arin/arin_tutorial_badge.png?v=0.4.1',
-  './js/engine.js?v=0.4.1',
-  './js/puzzles.js?v=0.4.1',
-  './js/constellations.js?v=0.4.1',
-  './js/ads.js?v=0.4.1',
-  './js/telemetry.js?v=0.4.1',
-  './js/remote-data.js?v=0.4.1',
-  './js/icons.js?v=0.4.1',
-  './js/app.js?v=0.4.1',
+  './privacy.html?v=0.5.0',
+  './manifest.json?v=0.5.0',
+  './css/style.css?v=0.5.0',
+  './fonts/starcat-hand.woff2?v=0.5.0',
+  './assets/arin_sheet.webp?v=0.5.0',
+  './assets/arin/arin_idle.png?v=0.5.0',
+  './assets/arin/arin_wave.png?v=0.5.0',
+  './assets/arin/arin_jump.png?v=0.5.0',
+  './assets/arin/arin_happy.png?v=0.5.0',
+  './assets/arin/arin_holdstar.png?v=0.5.0',
+  './assets/arin/arin_pout.png?v=0.5.0',
+  './assets/arin/arin_sleep.png?v=0.5.0',
+  './assets/arin/arin_tutorial_badge.png?v=0.5.0',
+  './js/engine.js?v=0.5.0',
+  './js/puzzles.js?v=0.5.0',
+  './js/constellations.js?v=0.5.0',
+  './js/ads.js?v=0.5.0',
+  './js/telemetry.js?v=0.5.0',
+  './js/remote-data.js?v=0.5.0',
+  './js/icons.js?v=0.5.0',
+  './js/bgm.js?v=0.5.0',
+  './js/app.js?v=0.5.0',
   './data/manifest.json',
   './data/puzzles.json',
   './data/constellations.json',
-  './icons/icon-192.png?v=0.4.1',
-  './icons/icon-512.png?v=0.4.1',
-  './icons/icon-maskable-512.png?v=0.4.1',
-  './icons/apple-touch-icon-180.png?v=0.4.1',
-  './icons/icon-48.png?v=0.4.1'
+  './icons/icon-192.png?v=0.5.0',
+  './icons/icon-512.png?v=0.5.0',
+  './icons/icon-maskable-512.png?v=0.5.0',
+  './icons/apple-touch-icon-180.png?v=0.5.0',
+  './icons/icon-48.png?v=0.5.0'
 ];
 
 self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(VERSION).then(function (cache) {
-      // cache: 'reload' → 브라우저 HTTP 캐시(GitHub Pages max-age=600)를 건너뛰고 서버에서 새로 받는다
       return Promise.all(ASSETS.map(function (a) {
         return fetch(new Request(a, { cache: 'reload' })).then(function (res) {
           if (!res || !res.ok) throw new Error('StarCat precache failed: ' + a + ' (' + (res && res.status) + ')');
@@ -77,7 +74,6 @@ self.addEventListener('fetch', function (event) {
   try { url = new URL(req.url); } catch (e) { return; }
   if (url.origin !== self.location.origin) return;
 
-  // v0.1.6: 원격 데이터(data/*)는 항상 네트워크 우선 → 최신 manifest/data 를 받고, 오프라인일 때만 캐시로 폴백
   if (url.pathname.indexOf('/data/') !== -1) {
     event.respondWith(
       fetch(req).then(function (res) {
@@ -94,11 +90,10 @@ self.addEventListener('fetch', function (event) {
     caches.open(VERSION).then(function (cache) {
       return cache.match(req, { ignoreSearch: true }).then(function (hit) {
         if (hit) {
-          // 캐시 우선 + 백그라운드 갱신
           event.waitUntil(
             fetch(req).then(function (res) {
               if (res && res.ok) return cache.put(req, res.clone());
-            }).catch(function () { /* 오프라인: 캐시 유지 */ })
+            }).catch(function () {})
           );
           return hit;
         }
@@ -106,7 +101,6 @@ self.addEventListener('fetch', function (event) {
           if (res && res.ok && res.type === 'basic') cache.put(req, res.clone());
           return res;
         }).catch(function () {
-          // 내비게이션 오프라인 폴백
           return cache.match('./index.html').then(function (fb) { return fb || Response.error(); });
         });
       });
