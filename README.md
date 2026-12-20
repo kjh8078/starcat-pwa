@@ -1,9 +1,10 @@
-# 🐱 스타캣 StarCat — Star Battle 두뇌 퍼즐 PWA 프로토타입 v0.1.4
+# 🐱 스타캣 StarCat — Star Battle 두뇌 퍼즐 PWA 프로토타입 v0.1.5
 
 > 별을 모아 고양이 별자리 12종을 완성하는 Star Battle(별 2개) 계열 논리 퍼즐.
 > 순수 정적 파일(HTML/CSS/JS/SVG/WOFF2) · 런타임 번들 약 480KB · 오프라인 PWA.
 > ✨ v0.1.2: 스테이지 1 **인터랙티브 따라-누르기 튜토리얼** 추가.
 > ✨ v0.1.4: 홈 히어로 고양이 **아린이 살아 움직이는 스프라이트**로 — 평상시 idle 루프(별눈 깜빡임), **탭하면 손인사(waving) → 폴짝 점프(jumping) 1회 후 idle 복귀** + 작은 별가루 파티클.
+> ✨ v0.1.5: 스테이지 1 튜토리얼 시작 직전 **완성 예시 카드** — 스테이지 1 정답 배치를 그대로 미니 보드(★5·연한 ×·색깔 구역 경계)로 보여 주고, 큰 **`따라 해 보기 →`** 로 기존 발바닥 5스텝 튜토리얼 시작(작은 `건너뛰기` 링크로 일반 플레이).
 >
 > ⚠️ **프로토타입 데모 버전**입니다. 광고는 **AdMob 테스트 목업** 상태(SDK 미연동)라 실제 광고가 나오지 않으며, 결제·수집·계정 기능이 없습니다.
 >
@@ -30,8 +31,8 @@ python3 -m http.server 8080     # → http://localhost:8080
 | `js/puzzles.js` | 사전 생성 **24스테이지**(5×5·1★ / 6×6·1★ / 8×8·2★ / 10×10·2★ ×6). 전부 유일해·연결성·힌트 완주·**논리 풀이 가능** 검증 |
 | `js/constellations.js` | 고양이 별자리 12종 데이터 + 초경량 SVG 렌더러 |
 | `js/ads.js` | **광고 자리 목업**(테스트 모드) — 보상형(힌트·별가루 2배) / 전면(Lv11+, 3레벨당 1회). AdMob 교체 지점 주석 |
-| `js/app.js` | 화면 전환·보드 SVG 렌더·탭 모드·Undo·힌트·승리·저장(localStorage)·WebAudio 효과음·SW 등록 · **스테이지 1 따라-누르기 튜토리얼**(5스텝 말풍선·황금 링/손가락 하이라이트·자동 × 애니메이션·건너뛰기·규칙 모달 재생) · **홈 아린 스프라이트 플레이어**(idle ≈4.3fps 루프, 탭 시 waving→jumping→idle, 별가루 파티클) |
-| `manifest.json`, `sw.js`, `icons/`, `assets/` | PWA (standalone, 192/512/maskable PNG, apple-touch 180, 오프라인 precache 16개 · `sw.js` VERSION `starcat-v0.1.4`) |
+| `js/app.js` | 화면 전환·보드 SVG 렌더·탭 모드·Undo·힌트·승리·저장(localStorage)·WebAudio 효과음·SW 등록 · **스테이지 1 따라-누르기 튜토리얼**(5스텝 말풍선·황금 링/고양이 발바닥 하이라이트·자동 × 애니메이션·건너뛰기·규칙 모달 재생) · **완성 예시 카드**(v0.1.5 — 정답 배치 미니 보드 SVG, `따라 해 보기 →`/`건너뛰기`) · **홈 아린 스프라이트 플레이어**(idle ≈4.3fps 루프, 탭 시 waving→jumping→idle, 별가루 파티클) |
+| `manifest.json`, `sw.js`, `icons/`, `assets/` | PWA (standalone, 192/512/maskable PNG, apple-touch 180, 오프라인 precache 16개 · `sw.js` VERSION `starcat-v0.1.5`) |
 | `tools/generate_puzzles.html`, `tools/run_forge.py` | 빌드타임 퍼즐 공장(Playwright로 JS 엔진을 실행해 `js/puzzles.js` 생성·삼중 검증) |
 | `tools/_forge_stages.json` | 공장 중간 출력(24판 원본 JSON) |
 | `tests/test_engine.html`, `tests/run_tests.py`, `tests/fonts.conf` | 엔진 테스트 페이지 + 통합 검증(UI·PWA·오프라인·스크린샷). `fonts.conf`는 샌드박스 렌더 전용(배포 제외) |
@@ -39,6 +40,7 @@ python3 -m http.server 8080     # → http://localhost:8080
 | `icons/build_icons.py` | SVG → PNG 아이콘 렌더 |
 | `preview_home.png`, `preview_game.png` | 390×844(DIP, DPR2) 검수 스크린샷 |
 | `preview_tutorial_step1.png`, `preview_tutorial_step2.png` | 스테이지 1 튜토리얼 1·2스텝 검수 스크린샷 |
+| `preview_tut_example.png` | v0.1.5 완성 예시 카드(미니 보드·`따라 해 보기 →`·`건너뛰기`) 검수 스크린샷 |
 | `preview_home_v2.png`, `preview_game_v2.png`, `preview_collection_v2.png` | 폰트 분리(손글씨 제목 + 고딕 UI) 적용 후 재촬영본 |
 | `preview_home_v3_arin_pet.png`, `tests/qa_home_pet_wave.png` | v0.1.4 홈 아린 스프라이트(idle · 탭 후 waving) 검수 스크린샷 |
 | `preview_collection.png`, `tests/qa_*.png` | 도감·모달·Fold 펼침 레이아웃 검수 스크린샷 |
@@ -52,13 +54,14 @@ python3 -m http.server 8080     # → http://localhost:8080
 
 조작: 하단 모드 토글 `× 제외` / `★ 배치` / `↻ 순환(×→★→지우기)` · `↶ 실행취소` · `💡 힌트(보상형 광고 목업 3초)` · `? 규칙`.
 
-## 스테이지 1 인터랙티브 튜토리얼 (v0.1.2)
+## 스테이지 1 인터랙티브 튜토리얼 (v0.1.2 · v0.1.5 예시 카드)
 
-- 처음 스테이지 1에 들어가면 **자동으로 튜토리얼 모드**가 켜집니다(완료·건너뛰기 후에는 `save.tutorialDone`으로 기억).
-- 정답 별 5칸(`PUZZLES[0].solution`)을 순서대로 하나씩 **황금 링 + 손가락 SVG**로 짚어 주고, 다른 칸은 어둡게 처리합니다. 다른 칸을 누르면 반응하지 않고 `반짝이는 칸을 눌러 보세요! ✨` 토스트만 뜹니다.
+- 처음 스테이지 1에 들어가면 **완성 예시 카드**가 먼저 뜹니다(v0.1.5): 스테이지 1 정답 배치 그대로의 5×5 미니 보드(밝은 `★` 5개 · 연한 `×` 20개 · 색깔 구역 경계선), 제목 `이렇게 놓으면 성공! ✨`, 핵심 2줄 `가로 · 세로 · 색깔 구역마다 별 1개! 별끼리 옆·대각선은 안 붙어요.`, 큰 그라데이션 **`따라 해 보기 →`**(누르면 팝업이 닫히고 발바닥 5스텝 튜토리얼 즉시 시작) + 작은 `건너뛰기` 링크(스테이지 1 일반 플레이).
+- 카드를 보고 `따라 해 보기 →`를 누르면 **자동으로 튜토리얼 모드**가 켜집니다(완료·건너뛰기 후에는 `save.tutorialDone`으로 기억).
+- 정답 별 5칸(`PUZZLES[0].solution`)을 순서대로 하나씩 **황금 링 + 고양이 발바닥**으로 짚어 주고, 다른 칸은 어둡게 처리합니다. 다른 칸을 누르면 반응하지 않고 `반짝이는 칸을 눌러 보세요! ✨` 토스트만 뜹니다.
 - 튜토리얼 중에는 모드 토글 없이 **탭 1번 = ★ 배치**. ★를 놓는 순간 같은 **행·열·구역·주변 8칸**에 연한 `×`가 차례로 채워져 규칙을 눈으로 익힙니다.
 - 보드 위 말풍선이 스텝별 1줄 안내를 띄우고, 5번째 별을 누르면 바로 승리 모달(아린 별자리 해금)로 이어집니다. 우측 상단 `건너뛰기`로 언제든 일반 플레이로 전환.
-- 이미 클리어한 뒤에도 스테이지 1 `?` 규칙 모달의 `✨ 따라 하기 튜토리얼` 버튼으로 다시 볼 수 있습니다. 스테이지 2~24는 변화 없습니다.
+- 이미 클리어한 뒤에도 스테이지 1 `?` 규칙 모달의 `✨ 따라 하기 튜토리얼` 버튼으로 다시 볼 수 있습니다(재생 시에도 예시 카드를 먼저 보여 준 뒤 `따라 해 보기 →`로 시작). 스테이지 2~24는 변화 없습니다.
 
 ## 퍼즐 공장 다시 돌리기 / 테스트
 
@@ -67,7 +70,7 @@ python3 -m http.server 8080     # → http://localhost:8080
 export LD_LIBRARY_PATH=/workspace/.chrome-libs/lib
 python3 tools/run_forge.py      # 24스테이지 생성 → js/puzzles.js (유일해·규칙·연결성 삼중 검증)
 python3 icons/build_icons.py    # 아이콘 PNG 재생성
-python3 tests/run_tests.py      # 엔진 195 + UI/PWA 96 항목 + 스크린샷 캡처
+python3 tests/run_tests.py      # 엔진 195 + UI/PWA 125 항목 + 스크린샷 캡처
 ```
 
 ### 생성 방식 요약
@@ -90,5 +93,5 @@ python3 tests/run_tests.py      # 엔진 195 + UI/PWA 96 항목 + 스크린샷 �
 - **저장소**: https://github.com/kjh8078/starcat-pwa (public) · **사이트**: https://kjh8078.github.io/starcat-pwa/
 - Pages 설정: `main` 브랜치 `/` 루트. 배포 브랜치에는 런타임 파일만 올립니다 — `index.html`, `css/`, `js/`, `icons/`(build_icons.py 제외), `fonts/`, `assets/`, `manifest.json`, `sw.js`, `README.md`.
 - 개발·검증 파일(`tools/`, `tests/`, `PLAN_2WEEK.md`, `preview_*.png`)은 배포 브랜치에 올리지 않습니다.
-- 모든 경로가 **상대 경로**(`./js/…`)라 `https://<user>.github.io/<repo>/` 하위 경로에서 그대로 동작하며, Service Worker(`sw.js`, `starcat-v0.1.4`)가 앱 셸·손글씨 폰트·아린 스프라이트까지 미리 캐시합니다.
+- 모든 경로가 **상대 경로**(`./js/…`)라 `https://<user>.github.io/<repo>/` 하위 경로에서 그대로 동작하며, Service Worker(`sw.js`, `starcat-v0.1.5`)가 앱 셸·손글씨 폰트·아린 스프라이트까지 미리 캐시합니다.
 - 수정 후 재배포: 런타임 파일을 바꿔 커밋·푸시 → `sw.js`의 `VERSION`을 올리면 폰 캐시가 갱신됩니다.

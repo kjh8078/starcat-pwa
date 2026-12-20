@@ -249,14 +249,16 @@
     if (!isUnlocked(idx)) { note('이전 스테이지를 먼저 클리어해야 열려요!'); return; }
     // 스테이지 1은 아직 안 봤으면 자동 튜토리얼 / opts.tutorial 로 강제 재생 가능
     var wantTut = (opts && typeof opts.tutorial === 'boolean') ? opts.tutorial : (idx === 0 && !save.tutorialDone);
-    game = { idx: idx, puzzle: p, marks: new Uint8Array(p.size * p.size), undo: [], mode: 'x', hintUsed: 0, startedAt: Date.now(), elapsed: 0, solved: false, animCell: -1, hintCell: -1, xAnimCells: [], tut: wantTut ? { active: true, step: 0 } : null };
+    game = { idx: idx, puzzle: p, marks: new Uint8Array(p.size * p.size), undo: [], mode: 'x', hintUsed: 0, startedAt: Date.now(), elapsed: 0, solved: false, animCell: -1, hintCell: -1, xAnimCells: [], tut: null, tutPending: !!wantTut };
     showScreen('game');
     $('game-stage-label').textContent = '스테이지 ' + p.no;
     $('game-tier-label').textContent = tierOf(p.tier).name + ' · ' + p.size + '×' + p.size + ' · ' + p.stars + '★';
     setMode(wantTut ? 'star' : 'x');
     refreshGame();
-    startTimer();
     save.stats.plays++; persist();
+    // v0.1.5: 따라 하기 전에 "완성 예시 카드"를 먼저 띄우고, 「따라 해 보기 →」를 누르면 기존 5스텝 발바닥 튜토리얼 시작
+    if (wantTut) openTutorialExample();
+    else startTimer();
   }
 
   function tierOf(id) { for (var i = 0; i < TIERS.length; i++) if (TIERS[i].id === id) return TIERS[i]; return TIERS[0]; }
@@ -269,7 +271,8 @@
   function updateTip() {
     if (!game) return;
     var tutOn = !!(game.tut && game.tut.active && !game.solved);
-    $('tap-tip').textContent = tutOn ? '반짝이는 칸을 따라 누르면 돼요! 지금은 아래 버튼을 누를 필요 없어요.' : modeTip(game.mode);
+    $('tap-tip').textContent = game.tutPending ? '완성 예시를 먼저 확인해 보세요! ✨'
+      : tutOn ? '반짝이는 칸을 따라 누르면 돼요! 지금은 아래 버튼을 누를 필요 없어요.' : modeTip(game.mode);
   }
   function setMode(mode) {
     if (game) game.mode = mode;
@@ -433,15 +436,16 @@
     if (!game) return;
     var p = game.puzzle, ev = Engine.evaluateBoard(p, game.marks);
     var tutOn = !!(game.tut && game.tut.active && !game.solved);
+    var tutPending = !!game.tutPending;
     $('board').innerHTML = buildBoardSvg(p, game, ev);
     var placed = 0;
     for (var i = 0; i < game.marks.length; i++) if (game.marks[i] === STAR) placed++;
     $('progress-stars').textContent = placed + ' / ' + (p.size * p.stars);
     $('progress-hint').textContent = '힌트 ' + game.hintUsed + '회';
-    $('btn-undo').disabled = tutOn || game.undo.length === 0 || game.solved;
-    $('btn-hint').disabled = tutOn || game.solved;
-    ['x', 'star', 'cycle'].forEach(function (m) { $('mode-' + m).disabled = tutOn; });
-    $('dock').classList.toggle('tut-locked', tutOn);
+    $('btn-undo').disabled = tutOn || tutPending || game.undo.length === 0 || game.solved;
+    $('btn-hint').disabled = tutOn || tutPending || game.solved;
+    ['x', 'star', 'cycle'].forEach(function (m) { $('mode-' + m).disabled = tutOn || tutPending; });
+    $('dock').classList.toggle('tut-locked', tutOn || tutPending);
     $('tutorial-bar').classList.toggle('hidden', !tutOn);
     if (tutOn) {
       var bubble = $('tutorial-bubble');
@@ -458,7 +462,7 @@
   }
 
   function onCellTap(c) {
-    if (!game || game.solved) return;
+    if (!game || game.solved || game.tutPending) return;
     if (game.tut && game.tut.active) { onTutorialTap(c); return; }
     var cur = game.marks[c], next;
     if (game.mode === 'x') next = (cur === EMPTY) ? UNKNOWN : EMPTY;
@@ -504,6 +508,88 @@
     save.tutorialDone = true; persist();
     sfx('tap');
     setMode('x');
+    refreshGame();
+    flashToast('튜토리얼을 건너뛰었어요. × 제외 모드로 자유롭게 풀어 보세요!');
+  }
+
+  // ── v0.1.5: 튜토리얼 시작 전 "완성 예시 카드" — 스테이지 1 정답 배치를 그대로 미니 보드로 ──
+  function tutorialExampleSvg(p) {
+    var n = p.size, cs = 16, pad = 5, total = n * cs + pad * 2, out = [];
+    var isStar = {}; for (var k = 0; k < p.solution.length; k++) isStar[p.solution[k]] = true;
+    out.push('<svg viewBox="0 0 ' + total + ' ' + total + '" role="img" aria-label="스테이지 1 완성 예시 판">');
+    out.push('<defs>' +
+      '<symbol id="exStar" viewBox="-50 -50 100 100"><path d="M0,-47 L13.5,-15.5 45,-13 21,9 29,43 0,25 -29,43 -21,9 -45,-13 -13.5,-15.5 Z"/></symbol>' +
+      '<filter id="exGlow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="1.1" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
+      '</defs>');
+    out.push('<rect x="' + pad + '" y="' + pad + '" width="' + (n * cs) + '" height="' + (n * cs) + '" rx="2.6" fill="rgba(12,9,34,.72)"/>');
+    var c, r, cc, gid;
+    for (c = 0; c < n * n; c++) {
+      gid = p.regions[c]; r = Math.floor(c / n); cc = c % n;
+      out.push('<rect class="ex-region" x="' + (pad + cc * cs) + '" y="' + (pad + r * cs) + '" width="' + cs + '" height="' + cs + '" fill="' + REGION_COLORS[gid % REGION_COLORS.length] + '" fill-opacity=".56"/>');
+    }
+    var gp = '';
+    for (var i = 1; i < n; i++) gp += 'M' + (pad + i * cs) + ' ' + pad + 'V' + (pad + n * cs) + 'M' + pad + ' ' + (pad + i * cs) + 'H' + (pad + n * cs);
+    out.push('<path d="' + gp + '" fill="none" stroke="rgba(255,255,255,.09)" stroke-width=".45"/>');
+    var bp = '';
+    for (c = 0; c < n * n; c++) {
+      r = Math.floor(c / n); cc = c % n; gid = p.regions[c];
+      var x0 = pad + cc * cs, y0 = pad + r * cs;
+      if (r === 0 || p.regions[c - n] !== gid) bp += 'M' + x0 + ' ' + y0 + 'h' + cs;
+      if (r === n - 1 || p.regions[c + n] !== gid) bp += 'M' + x0 + ' ' + (y0 + cs) + 'h' + cs;
+      if (cc === 0 || p.regions[c - 1] !== gid) bp += 'M' + x0 + ' ' + y0 + 'v' + cs;
+      if (cc === n - 1 || p.regions[c + 1] !== gid) bp += 'M' + (x0 + cs) + ' ' + y0 + 'v' + cs;
+    }
+    out.push('<path class="ex-border" d="' + bp + '" fill="none" stroke="rgba(248,245,255,.95)" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>');
+    out.push('<rect x="' + pad + '" y="' + pad + '" width="' + (n * cs) + '" height="' + (n * cs) + '" rx="2.6" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1"/>');
+    for (c = 0; c < n * n; c++) {
+      var cx = pad + (c % n + .5) * cs, cy = pad + (Math.floor(c / n) + .5) * cs;
+      if (isStar[c]) {
+        var sz = cs * 0.92;
+        out.push('<use class="ex-star" href="#exStar" x="' + fmt2(cx - sz / 2) + '" y="' + fmt2(cy - sz / 2) + '" width="' + fmt2(sz) + '" height="' + fmt2(sz) + '" fill="#fff0a0" stroke="rgba(90,50,0,.7)" stroke-width="6" paint-order="stroke" filter="url(#exGlow)"/>');
+      } else {
+        var q = cs * 0.24;
+        out.push('<path class="ex-x" d="M' + fmt2(cx - q) + ' ' + fmt2(cy - q) + 'L' + fmt2(cx + q) + ' ' + fmt2(cy + q) + 'M' + fmt2(cx + q) + ' ' + fmt2(cy - q) + 'L' + fmt2(cx - q) + ' ' + fmt2(cy + q) + '" fill="none" stroke="#ffd0e4" stroke-opacity=".5" stroke-width="1.15" stroke-linecap="round"/>');
+      }
+    }
+    out.push('</svg>');
+    return out.join('');
+  }
+
+  function openTutorialExample() {
+    var p = PUZZLES[0];
+    var html = '<div class="example-card">' +
+      '<h2>이렇게 놓으면 성공! ✨</h2>' +
+      '<div class="example-board" id="example-board">' + tutorialExampleSvg(p) + '</div>' +
+      '<p class="example-lead">가로 · 세로 · 색깔 구역마다 별 1개!<br>별끼리 옆·대각선은 안 붙어요.</p>' +
+      '<button type="button" class="btn primary block example-go" id="btn-example-go">따라 해 보기 →</button>' +
+      '<button type="button" class="example-skip" id="btn-example-skip">건너뛰기</button>' +
+      '</div>';
+    openModal(html, false);
+    $('btn-example-go').addEventListener('click', beginTutorialFromExample);
+    $('btn-example-skip').addEventListener('click', skipTutorialFromExample);
+  }
+
+  function beginTutorialFromExample() {
+    if (!game) return;
+    closeModal();
+    game.tutPending = false;
+    game.tut = { active: true, step: 0 };
+    game.xAnimCells = [];
+    sfx('tap');
+    setMode('star');
+    startTimer();
+    refreshGame();
+  }
+
+  function skipTutorialFromExample() {
+    if (!game) return;
+    closeModal();
+    game.tutPending = false;
+    game.tut = null;
+    save.tutorialDone = true; persist();
+    sfx('tap');
+    setMode('x');
+    startTimer();
     refreshGame();
     flashToast('튜토리얼을 건너뛰었어요. × 제외 모드로 자유롭게 풀어 보세요!');
   }
