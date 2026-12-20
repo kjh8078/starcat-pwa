@@ -701,9 +701,70 @@
     return null;
   }
 
+  // ---------------------------------------------------------------- daily puzzle (날짜 시드 결정적 생성)
+  /** YYYY-MM-DD 날짜 문자열을 결정적 32비트 양의 정수 시드로 변환 (FNV-1a) */
+  function dateToSeed(dateStr, salt) {
+    var key = 'starcat-daily:' + String(dateStr || '') + (salt ? ':' + salt : '');
+    var h = 2166136261 >>> 0;
+    for (var i = 0; i < key.length; i++) {
+      h ^= key.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h || 1;
+  }
+
+  /**
+   * 날짜 문자열(YYYY-MM-DD)로 결정적 일일 퍼즐을 생성한다.
+   * 기존 generatePuzzle 을 재사용하며, countSolutions(limit:2) === 1 유일해 검증 통과분만 반환.
+   */
+  function generateDailyPuzzle(dateStr, opts) {
+    opts = opts || {};
+    var day = String(dateStr || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+    var size = opts.size || 6;
+    var stars = opts.stars || 1;
+    var baseSeed = dateToSeed(day, opts.salt || '');
+    var tries = [
+      { seed: baseSeed, requireLogic: true, maxTries: 32, maxSteps: 180, probe: 80 },
+      { seed: ((baseSeed + 1009) >>> 0) || 1, requireLogic: false, maxTries: 32, maxSteps: 220, probe: 90 }
+    ];
+    for (var t = 0; t < tries.length; t++) {
+      var cfg = tries[t];
+      var res = generatePuzzle({
+        size: size,
+        stars: stars,
+        seed: cfg.seed,
+        maxTries: cfg.maxTries,
+        maxSteps: cfg.maxSteps,
+        probe: cfg.probe,
+        requireLogic: cfg.requireLogic
+      });
+      if (!res) continue;
+      if (!validateSolution(res, res.solution).ok) continue;
+      if (!validateRegions(res).ok) continue;
+      if (countSolutions(res, { limit: 2 }) !== 1) continue;
+      return {
+        id: 'daily-' + day,
+        no: 0,
+        tier: size <= 5 ? 1 : (size === 6 ? 2 : (size === 8 ? 3 : 4)),
+        size: res.size,
+        stars: res.stars,
+        regions: res.regions,
+        solution: res.solution,
+        diff: res.diff,
+        seed: cfg.seed,
+        date: day,
+        isDaily: true
+      };
+    }
+    return null;
+  }
+
   return {
     UNKNOWN: UNKNOWN, STAR: STAR, EMPTY: EMPTY,
     makeRng: makeRng,
+    dateToSeed: dateToSeed,
+    generateDailyPuzzle: generateDailyPuzzle,
     prepare: prepare,
     countSolutions: countSolutions,
     solve: solve,

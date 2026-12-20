@@ -13,7 +13,8 @@
   var Ads = window.StarCatAds;
   var Telemetry = window.StarCatTelemetry;
   var Remote = window.StarCatRemote;
-  var APP_VERSION = '0.1.6';
+  var APP_VERSION = '0.2.0';
+  var DAILY_CACHE_KEY = 'starcat.daily.v1';
   function track(name, props) { if (Telemetry) Telemetry.track(name, props); }
 
   var UNKNOWN = 0, STAR = 1, EMPTY = 2;
@@ -37,18 +38,68 @@
   function $(id) { return document.getElementById(id); }
 
   // ───────────────────────────── 저장 ─────────────────────────────
+  function isPlainObj(v) { return !!(v && typeof v === 'object' && !Array.isArray(v)); }
+  function clampInt(v, min, max, fb) {
+    var n = typeof v === 'number' && isFinite(v) ? Math.floor(v) : fb;
+    if (min != null && n < min) n = min;
+    if (max != null && n > max) n = max;
+    return n;
+  }
   function defaultSave() {
-    return { v: 1, cleared: {}, twinkle: {}, starDust: 0, streak: { count: 0, last: '' }, settings: { sound: true }, stats: { plays: 0, hints: 0 }, tutorialDone: false };
+    return { v: 1, cleared: {}, twinkle: {}, dailyCleared: {}, starDust: 0, streak: { count: 0, last: '' }, settings: { sound: true }, stats: { plays: 0, hints: 0 }, tutorialDone: false };
   }
   function normalizeSave(s) {
     var d = defaultSave();
-    s = s || {};
+    s = isPlainObj(s) ? s : {};
+    var cleared = {}, k, rec;
+    if (isPlainObj(s.cleared)) {
+      for (k in s.cleared) {
+        if (!Object.prototype.hasOwnProperty.call(s.cleared, k)) continue;
+        rec = s.cleared[k];
+        if (isPlainObj(rec)) {
+          cleared[k] = {
+            rating: clampInt(rec.rating, 1, 3, 1),
+            timeSec: clampInt(rec.timeSec, 0, 86400, 0),
+            hints: clampInt(rec.hints, 0, 999, 0),
+            at: typeof rec.at === 'string' ? rec.at.slice(0, 20) : ''
+          };
+        }
+      }
+    }
+    var twinkle = {};
+    if (isPlainObj(s.twinkle)) {
+      for (k in s.twinkle) {
+        if (!Object.prototype.hasOwnProperty.call(s.twinkle, k)) continue;
+        var tw = clampInt(s.twinkle[k], 0, 2, 0);
+        if (tw > 0) twinkle[k] = tw;
+      }
+    }
+    var dailyCleared = {};
+    if (isPlainObj(s.dailyCleared)) {
+      for (k in s.dailyCleared) {
+        if (!Object.prototype.hasOwnProperty.call(s.dailyCleared, k)) continue;
+        rec = s.dailyCleared[k];
+        if (/^\d{4}-\d{2}-\d{2}$/.test(k) && isPlainObj(rec)) {
+          dailyCleared[k] = {
+            rating: clampInt(rec.rating, 1, 3, 1),
+            timeSec: clampInt(rec.timeSec, 0, 86400, 0),
+            hints: clampInt(rec.hints, 0, 999, 0),
+            seed: clampInt(rec.seed, 0, 4294967295, 0)
+          };
+        }
+      }
+    }
+    var streakIn = isPlainObj(s.streak) ? s.streak : d.streak;
+    var statsIn = isPlainObj(s.stats) ? s.stats : d.stats;
     return {
-      v: 1, cleared: s.cleared || {}, twinkle: s.twinkle || {},
-      starDust: typeof s.starDust === 'number' ? s.starDust : 0,
-      streak: s.streak || d.streak,
-      settings: { sound: (s.settings && typeof s.settings.sound === 'boolean') ? s.settings.sound : true },
-      stats: s.stats || d.stats,
+      v: 1,
+      cleared: cleared,
+      twinkle: twinkle,
+      dailyCleared: dailyCleared,
+      starDust: clampInt(s.starDust, 0, 9999999, 0),
+      streak: { count: clampInt(streakIn.count, 0, 99999, 0), last: typeof streakIn.last === 'string' ? streakIn.last.slice(0, 20) : '' },
+      settings: { sound: (isPlainObj(s.settings) && typeof s.settings.sound === 'boolean') ? s.settings.sound : true },
+      stats: { plays: clampInt(statsIn.plays, 0, 9999999, 0), hints: clampInt(statsIn.hints, 0, 9999999, 0) },
       tutorialDone: !!s.tutorialDone
     };
   }
@@ -56,6 +107,61 @@
   try { save = normalizeSave(JSON.parse(localStorage.getItem(SAVE_KEY) || 'null')); }
   catch (e) { save = defaultSave(); }
   function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* 저장소 차단 환경 무시 */ } }
+
+  // ── 진행 데이터 base64 내보내기 / 불러오기 (JSON 파싱 전용, innerHTML 금지) ──
+  function toBase64Utf8(str) {
+    if (typeof TextEncoder === 'function') {
+      var bytes = new TextEncoder().encode(str), bin = '';
+      for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    }
+    return btoa(unescape(encodeURIComponent(str)));
+  }
+  function fromBase64Utf8(b64) {
+    var bin = atob(b64);
+    if (typeof TextDecoder === 'function') {
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder().decode(bytes);
+    }
+    return decodeURIComponent(escape(bin));
+  }
+  function encodeSaveCode(s) {
+    var payload = { app: 'starcat', v: 1, exportedAt: new Date().toISOString(), save: normalizeSave(s) };
+    return 'SC1:' + toBase64Utf8(JSON.stringify(payload));
+  }
+  function decodeAndValidateSaveCode(rawCode) {
+    if (typeof rawCode !== 'string') return { ok: false, error: '코드를 입력해 주세요.' };
+    var cleaned = rawCode.replace(/\s+/g, '');
+    if (!cleaned) return { ok: false, error: '백업 코드를 붙여넣어 주세요.' };
+    if (cleaned.length > 100000) return { ok: false, error: '코드 길이가 너무 깁니다.' };
+    if (cleaned.indexOf('SC1:') === 0) cleaned = cleaned.slice(4);
+    if (!/^[A-Za-z0-9+/=_-]+$/.test(cleaned)) {
+      return { ok: false, error: '올바른 base64 형식이 아닙니다. 코드가 잘리지 않았는지 확인해 주세요.' };
+    }
+    var jsonStr;
+    try { jsonStr = fromBase64Utf8(cleaned.replace(/-/g, '+').replace(/_/g, '/')); }
+    catch (e) { return { ok: false, error: '백업 코드를 해석할 수 없어요. 공백이나 빠진 글자를 확인해 주세요.' }; }
+    var parsed;
+    try { parsed = JSON.parse(jsonStr); }
+    catch (e) { return { ok: false, error: '손상된 백업 데이터(JSON 오류)예요.' }; }
+    if (!isPlainObj(parsed)) return { ok: false, error: '지원하지 않는 백업 형식이에요.' };
+    var body = parsed;
+    if (parsed.app !== undefined || parsed.save !== undefined) {
+      if (parsed.app !== 'starcat' || !isPlainObj(parsed.save)) {
+        return { ok: false, error: '스타캣 백업 코드가 아닙니다.' };
+      }
+      body = parsed.save;
+    }
+    var hasKnown = (body.v === 1) || isPlainObj(body.cleared) || isPlainObj(body.twinkle) || typeof body.starDust === 'number';
+    if (!hasKnown) return { ok: false, error: '진행 데이터가 들어 있지 않은 코드예요.' };
+    if (body.cleared !== undefined && !isPlainObj(body.cleared)) return { ok: false, error: '클리어 기록 형식이 올바르지 않아요.' };
+    if (body.twinkle !== undefined && !isPlainObj(body.twinkle)) return { ok: false, error: '도감 기록 형식이 올바르지 않아요.' };
+    if (body.starDust !== undefined && (typeof body.starDust !== 'number' || !isFinite(body.starDust) || body.starDust < 0)) {
+      return { ok: false, error: '별가루 값이 올바르지 않아요.' };
+    }
+    return { ok: true, save: normalizeSave(body) };
+  }
 
   function dateStr(d) {
     var m = ('0' + (d.getMonth() + 1)).slice(-2), day = ('0' + d.getDate()).slice(-2);
@@ -184,6 +290,14 @@
       $('continue-label').textContent = '모든 별자리 완성!';
       $('hero-desc').textContent = '24개 스테이지를 모두 클리어했어요. 대단해요!';
     }
+    var dailyBtn = $('btn-daily'), dailyStatus = $('daily-status');
+    if (dailyBtn && dailyStatus) {
+      var today = dateStr(new Date());
+      var shortDay = today.slice(5).replace('-', '/');
+      var dailyDone = !!(save.dailyCleared && save.dailyCleared[today]);
+      dailyBtn.classList.toggle('done', dailyDone);
+      dailyStatus.textContent = dailyDone ? (shortDay + ' · ✓ 완료') : (shortDay + ' · 6×6 · 1★');
+    }
     renderStages();
     renderCollection();
     switchTab(ui.tab);
@@ -222,7 +336,7 @@
     Cats.list.forEach(function (cat, i) {
       var tw = save.twinkle[i] || 0, unlocked = tw >= 1;
       var twHtml = unlocked ? '✦'.repeat(Math.min(tw, 2)) + '✧'.repeat(Math.max(0, 2 - tw)) : '☆☆';
-      html += '<div class="cat-card ' + (unlocked ? 'unlocked' : 'locked') + '" data-cat="' + i + '">' +
+      html += '<div class="cat-card ' + (unlocked ? 'unlocked' : 'locked') + '" data-cat="' + i + '" style="--cat-color:' + cat.color + '">' +
         (unlocked ? '' : '<span class="cc-lock">🔒</span>') +
         '<div class="cc-art">' + Cats.svg(cat, { dim: !unlocked, uid: 'card' + i }) + '</div>' +
         '<div class="cc-name">' + (unlocked ? cat.name : '???') + '</div>' +
@@ -242,20 +356,95 @@
   }
 
   // ───────────────────────────── 화면 전환 ─────────────────────────────
+  function isGameActive() {
+    return !!(game && !game.solved && $('screen-game').classList.contains('active'));
+  }
+
   function showScreen(name) {
     $('screen-home').classList.toggle('active', name === 'home');
     $('screen-game').classList.toggle('active', name === 'game');
-    if (name === 'home') { stopTimer(); renderHome(); }
+    if (name === 'home') {
+      stopTimer();
+      setZoom(false);
+      // 게임 중 보류된 원격 데이터가 있으면 홈 복귀 시 안전하게 반영
+      if (Remote && Remote.applyPending) Remote.applyPending();
+      renderHome();
+    }
+  }
+
+  // ── 10×10(및 8×8) 터치 오탭 방지: 확대 토글 + 스크롤 ──
+  function setZoom(on) {
+    var vp = $('board-viewport'), bd = $('board'), btn = $('btn-zoom');
+    var active = !!on;
+    if (game) game.zoomed = active;
+    if (vp) vp.classList.toggle('zoomed', active);
+    if (bd) bd.classList.toggle('zoomed', active);
+    if (btn) {
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.textContent = active ? '🔎 원래 크기' : '🔍 확대';
+    }
+    if (vp) {
+      if (active) {
+        setTimeout(function () {
+          vp.scrollLeft = Math.max(0, Math.floor((vp.scrollWidth - vp.clientWidth) / 2));
+          vp.scrollTop = Math.max(0, Math.floor((vp.scrollHeight - vp.clientHeight) / 2));
+        }, 20);
+      } else {
+        vp.scrollLeft = 0;
+        vp.scrollTop = 0;
+      }
+    }
+  }
+
+  // ── 일일 퍼즐 생성·캐시 (날짜 시드 결정적 생성 · 유일해 검증 통과분만) ──
+  function getDailyPuzzle(day) {
+    try {
+      var cached = JSON.parse(localStorage.getItem(DAILY_CACHE_KEY) || 'null');
+      if (cached && cached.date === day && cached.size && cached.stars && Array.isArray(cached.regions) && cached.regions.length === cached.size * cached.size && Array.isArray(cached.solution)) {
+        if (Engine.countSolutions(cached, { limit: 2 }) === 1) return cached;
+      }
+    } catch (e) { /* 캐시 손상 시 재생성 */ }
+    if (!Engine.generateDailyPuzzle) return null;
+    var p = Engine.generateDailyPuzzle(day, { size: 6, stars: 1 });
+    if (!p) return null;
+    try { localStorage.setItem(DAILY_CACHE_KEY, JSON.stringify(p)); } catch (e) { }
+    return p;
+  }
+
+  function openDailyPuzzle(opts) {
+    var today = dateStr(new Date());
+    var p = getDailyPuzzle(today);
+    if (!p) { note('오늘의 퍼즐을 준비하지 못했어요. 잠시 후 다시 시도해 주세요.'); return; }
+    game = { idx: -1, isDaily: true, puzzle: p, marks: new Uint8Array(p.size * p.size), undo: [], mode: 'x', hintUsed: 0, startedAt: Date.now(), elapsed: 0, solved: false, animCell: -1, hintCell: -1, xAnimCells: [], tut: null, tutPending: false, zoomed: false };
+    showScreen('game');
+    setZoom(false);
+    var zb = $('btn-zoom');
+    if (zb) zb.classList.toggle('hidden', p.size < 8);
+    $('game-stage-label').textContent = '오늘의 퍼즐';
+    $('game-tier-label').textContent = today.slice(5).replace('-', '/') + ' · ' + p.size + '×' + p.size + ' · ' + p.stars + '★';
+    setMode('x');
+    refreshGame();
+    save.stats.plays++; persist();
+    track('daily_start', { date: today, size: p.size, stars: p.stars, seed: p.seed });
+    startTimer();
+    if (!(opts && opts.noHistory)) { try { history.pushState({ screen: 'game' }, ''); } catch (e) { } }
   }
 
   // ───────────────────────────── 게임 ─────────────────────────────
   function openStage(idx, opts) {
+    // 게임 밖(다음 스테이지 진입 포함)에서 대기 중인 원격 데이터 안전 반영
+    if (Remote && Remote.applyPending && !isGameActive()) Remote.applyPending();
     var p = PUZZLES[idx];
+    if (!p) { note('스테이지 정보를 찾을 수 없어요.'); return; }
     if (!isUnlocked(idx)) { note('이전 스테이지를 먼저 클리어해야 열려요!'); return; }
     // 스테이지 1은 아직 안 봤으면 자동 튜토리얼 / opts.tutorial 로 강제 재생 가능
     var wantTut = (opts && typeof opts.tutorial === 'boolean') ? opts.tutorial : (idx === 0 && !save.tutorialDone);
-    game = { idx: idx, puzzle: p, marks: new Uint8Array(p.size * p.size), undo: [], mode: 'x', hintUsed: 0, startedAt: Date.now(), elapsed: 0, solved: false, animCell: -1, hintCell: -1, xAnimCells: [], tut: null, tutPending: !!wantTut };
+    game = { idx: idx, isDaily: false, puzzle: p, marks: new Uint8Array(p.size * p.size), undo: [], mode: 'x', hintUsed: 0, startedAt: Date.now(), elapsed: 0, solved: false, animCell: -1, hintCell: -1, xAnimCells: [], tut: null, tutPending: !!wantTut, zoomed: false };
     showScreen('game');
+    setZoom(false);
+    var zb = $('btn-zoom');
+    if (zb) zb.classList.toggle('hidden', p.size < 8);
     $('game-stage-label').textContent = '스테이지 ' + p.no;
     $('game-tier-label').textContent = tierOf(p.tier).name + ' · ' + p.size + '×' + p.size + ' · ' + p.stars + '★';
     setMode(wantTut ? 'star' : 'x');
@@ -608,7 +797,8 @@
     game.animCell = c;
     game.hintCell = -1;
     sfx(next === STAR ? 'star' : next === EMPTY ? 'x' : 'erase');
-    if (next === STAR) haptic(10);
+    if (next === STAR) haptic(12);
+    else if (next === EMPTY) haptic(5);
     refreshGame();
     var ev = Engine.evaluateBoard(game.puzzle, game.marks);
     if (ev.conflict.length) haptic(25);
@@ -657,8 +847,29 @@
     game.solved = true;
     game.elapsed = Math.floor((Date.now() - game.startedAt) / 1000);
     stopTimer(); updateTimer();
-    var p = game.puzzle, idx = game.idx;
+    var p = game.puzzle;
     var rating = game.hintUsed === 0 ? 3 : (game.hintUsed === 1 ? 2 : 1);
+
+    if (game.isDaily) {
+      var prevDaily = save.dailyCleared[p.date];
+      var firstToday = !prevDaily;
+      save.dailyCleared[p.date] = {
+        rating: prevDaily ? Math.max(prevDaily.rating || 0, rating) : rating,
+        timeSec: prevDaily ? Math.min(prevDaily.timeSec || 9999, game.elapsed) : game.elapsed,
+        hints: prevDaily ? Math.min(prevDaily.hints || 99, game.hintUsed) : game.hintUsed,
+        seed: p.seed || 0
+      };
+      var dustGain = firstToday ? 5 : 2;
+      save.starDust += dustGain;
+      touchStreak();
+      persist();
+      track('daily_clear', { date: p.date, rating: rating, hints: game.hintUsed, timeSec: game.elapsed });
+      sfx('win'); haptic(30);
+      refreshGame();
+      openWinModal({ newCat: -1, upgradeCat: -1, rating: rating, isDaily: true, dustGain: dustGain, dailyCat: (p.seed || 0) % Cats.list.length });
+      return;
+    }
+
     var prev = save.cleared[p.id];
     save.cleared[p.id] = {
       rating: prev ? Math.max(prev.rating || 0, rating) : rating,
@@ -688,6 +899,48 @@
     openWinModal(reward);
   }
 
+  // ── 승리 모달 별자리 선 순차 이어짐 연출 (constellations.js 무변경, DOM SVG 확장) ──
+  function enhanceConstellationDraw(container, cat) {
+    if (!container || !cat || !Array.isArray(cat.edges) || !Array.isArray(cat.pts)) return;
+    var svg = container.querySelector('.constellation-svg.draw');
+    if (!svg) return;
+    var oldLine = svg.querySelector('.c-line');
+    if (!oldLine) return;
+    var NS = 'http://www.w3.org/2000/svg';
+    var grp = document.createElementNS(NS, 'g');
+    grp.setAttribute('class', 'c-edge-group');
+    var stepDelay = Math.min(0.11, 1.15 / Math.max(1, cat.edges.length));
+    for (var i = 0; i < cat.edges.length; i++) {
+      var a = cat.pts[cat.edges[i][0]], b = cat.pts[cat.edges[i][1]];
+      if (!a || !b) continue;
+      var d = 'M' + a[0] + ' ' + a[1] + 'L' + b[0] + ' ' + b[1];
+      var delay = (0.12 + i * stepDelay).toFixed(2) + 's';
+      var glow = document.createElementNS(NS, 'path');
+      glow.setAttribute('class', 'c-edge-glow');
+      glow.setAttribute('d', d);
+      glow.setAttribute('fill', 'none');
+      glow.setAttribute('stroke', cat.color);
+      glow.setAttribute('stroke-width', '3.6');
+      glow.setAttribute('stroke-linecap', 'round');
+      glow.setAttribute('pathLength', '1');
+      glow.style.animationDelay = delay;
+      grp.appendChild(glow);
+
+      var edge = document.createElementNS(NS, 'path');
+      edge.setAttribute('class', 'c-line c-edge');
+      edge.setAttribute('d', d);
+      edge.setAttribute('fill', 'none');
+      edge.setAttribute('stroke', cat.color);
+      edge.setAttribute('stroke-opacity', '0.92');
+      edge.setAttribute('stroke-width', '1.75');
+      edge.setAttribute('stroke-linecap', 'round');
+      edge.setAttribute('pathLength', '1');
+      edge.style.animationDelay = delay;
+      grp.appendChild(edge);
+    }
+    oldLine.parentNode.replaceChild(grp, oldLine);
+  }
+
   // ───────────────────────────── 모달 ─────────────────────────────
   var modalDismissable = false;
   function openModal(html, dismissable) {
@@ -705,40 +958,54 @@
 
   function openWinModal(reward) {
     var p = game.puzzle, cats = Cats.list;
-    var html = '<h2>🎉 별자리 완성!</h2>';
-    if (reward.newCat >= 0) {
+    var animCat = null;
+    var html = reward.isDaily ? '<h2>📅 오늘의 퍼즐 완성!</h2>' : '<h2>🎉 별자리 완성!</h2>';
+    if (reward.isDaily) {
+      var dCat = cats[reward.dailyCat % cats.length];
+      animCat = dCat;
+      html += '<div class="win-cat"><div class="wc-art">' + Cats.svg(dCat, { uid: 'win', animate: true }) + '</div>' +
+        '<div class="wc-name" style="color:' + dCat.color + '">오늘의 수호 고양이 「' + dCat.name + '」</div>' +
+        '<div class="wc-title">' + p.date + ' 일일 퍼즐을 클리어했어요!</div></div>';
+    } else if (reward.newCat >= 0) {
       var cat = cats[reward.newCat];
+      animCat = cat;
       html += '<div class="win-cat"><div class="wc-art">' + Cats.svg(cat, { uid: 'win', animate: true }) + '</div>' +
         '<div class="wc-name" style="color:' + cat.color + '">「' + cat.name + '」</div>' +
         '<div class="wc-title">' + cat.title + ' · 도감에 새 고양이가 깨어났어요!</div></div>' +
         '<p style="text-align:center">' + cat.desc + '</p>';
     } else if (reward.upgradeCat >= 0) {
       var cat2 = cats[reward.upgradeCat];
+      animCat = cat2;
       html += '<div class="win-cat"><div class="wc-art">' + Cats.svg(cat2, { uid: 'win', animate: true }) + '</div>' +
         '<div class="wc-name" style="color:' + cat2.color + '">「' + cat2.name + '」 반짝반짝 ✦✦</div>' +
         '<div class="wc-title">' + cat2.title + ' · 반짝임이 한 단계 올라갔어요!</div></div>';
     } else {
-      html += '<div class="win-cat"><div class="wc-name">「스테이지 ' + p.no + '」 클리어!</div><div class="wc-title">이미 만난 별자리예요. 별가루를 받았어요.</div></div>';
+      var cat3 = cats[(Math.max(1, p.no) - 1) % cats.length];
+      animCat = cat3;
+      html += '<div class="win-cat"><div class="wc-art">' + Cats.svg(cat3, { uid: 'win', animate: true }) + '</div>' +
+        '<div class="wc-name">「스테이지 ' + p.no + '」 클리어!</div><div class="wc-title">이미 만난 별자리예요. 별가루를 받았어요.</div></div>';
     }
     html += '<div class="win-rate" aria-label="별점 ' + reward.rating + '점">' + ratingHtml(reward.rating) + '</div>';
     var mm = Math.floor(game.elapsed / 60), ss = game.elapsed % 60;
     var timeStr = (mm > 0 ? mm + '분 ' : '') + ss + '초';
-    html += '<div class="win-rewards"><span>✨ 별가루 +5</span><span>⏱ ' + timeStr + '</span><span>🔥 연속 ' + save.streak.count + '일</span></div>';
+    var dustAmt = reward.dustGain || 5;
+    html += '<div class="win-rewards"><span>✨ 별가루 +' + dustAmt + '</span><span>⏱ ' + timeStr + '</span><span>🔥 연속 ' + save.streak.count + '일</span></div>';
 
     // 전면광고 자리 (스테이지 11 이상) / 보상형 2배 자리
-    if (p.no >= Ads.CONFIG.interstitialFromStageNo) {
+    if (!reward.isDaily && p.no >= Ads.CONFIG.interstitialFromStageNo) {
       html += '<div class="ad-slot"><span class="as-tag">전면광고 자리</span><span class="as-body">스테이지 ' + p.no + ' 클리어 · 테스트 모드(AdMob 미연동), 다음으로 넘어갈 때 1회 노출 예정</span></div>';
     }
     html += '<div class="ad-slot" id="dust-ad-slot"><span class="as-tag">보상형 광고</span><span class="as-body">광고를 보면 별가루를 한 번 더 받아요 (테스트 모드)</span>' +
       '<button type="button" class="btn primary" id="btn-dust2x">별가루 2배</button></div>';
 
     var nextIdx = game.idx + 1;
-    var hasNext = nextIdx < PUZZLES.length;
+    var hasNext = !reward.isDaily && nextIdx >= 0 && nextIdx < PUZZLES.length;
     html += '<div class="modal-actions">' +
       '<button type="button" class="btn ghost" id="win-home">별지도로</button>' +
       (hasNext ? '<button type="button" class="btn primary" id="win-next">다음 스테이지 →</button>' : '') +
       '</div>';
     openModal(html, false);
+    if (animCat) enhanceConstellationDraw($('modal-root'), animCat);
 
     var dustClaimed = false;
     var dbtn = $('btn-dust2x');
@@ -748,8 +1015,8 @@
       Ads.showRewarded('dust2x').then(function (res) {
         if (!res.completed) { dbtn.disabled = false; return; }
         dustClaimed = true;
-        save.starDust += 5; persist();
-        $('dust-ad-slot').innerHTML = '<span class="as-tag">받았어요</span><span class="as-body">✨ 별가루 +5 를 더 받았어요!</span>';
+        save.starDust += dustAmt; persist();
+        $('dust-ad-slot').innerHTML = '<span class="as-tag">받았어요</span><span class="as-body">✨ 별가루 +' + dustAmt + ' 를 더 받았어요!</span>';
         sfx('star');
       });
     });
@@ -800,12 +1067,102 @@
       '<p style="margin-top:10px">칸을 탭하면 ×표시(빈칸 확정) · 모드를 바꿔 ★를 놓아요. 순환 모드는 × → ★ → 지우기 순서로 바뀌어요.</p>' +
       '<div class="modal-actions">' +
       (game && game.idx === 0 ? '<button type="button" class="btn ghost" id="rules-tutorial">✨ 따라 하기 튜토리얼</button>' : '') +
+      '<button type="button" class="btn ghost" id="rules-backup">💾 백업 · 복원</button>' +
       '<button type="button" class="btn primary" id="rules-close">알겠어요!</button></div>' +
       '<p class="rules-version">스타캣 v' + APP_VERSION + '</p>';
     openModal(html, true);
     $('rules-close').addEventListener('click', closeModal);
+    $('rules-backup').addEventListener('click', function () { closeModal(); openBackupModal(); });
     var rt = $('rules-tutorial');
     if (rt) rt.addEventListener('click', function () { closeModal(); openStage(0, { tutorial: true, noHistory: true }); });
+  }
+
+  // ── 진행 데이터 백업/복원 모달 (사용자 입력은 절대 innerHTML에 넣지 않음) ──
+  function openBackupModal() {
+    var html = '<h2>💾 진행 데이터 백업 · 복원</h2>' +
+      '<p>서버 저장 없이 코드로 기기 간 진행 기록을 옮길 수 있어요.</p>' +
+      '<div class="backup-sec">' +
+      '<h3>내보내기 (현재 기록 코드)</h3>' +
+      '<textarea id="backup-export-code" class="backup-textarea" readonly aria-label="내보내기 백업 코드"></textarea>' +
+      '<div class="backup-row"><button type="button" class="btn ghost" id="btn-backup-copy">📋 코드 복사</button></div>' +
+      '<p class="backup-msg" id="backup-export-msg" role="status" aria-live="polite"></p>' +
+      '</div>' +
+      '<div class="backup-sec">' +
+      '<h3>불러오기 (백업 코드 붙여넣기)</h3>' +
+      '<textarea id="backup-import-code" class="backup-textarea" placeholder="SC1:... 코드를 붙여넣어 주세요" aria-label="불러올 백업 코드"></textarea>' +
+      '<div class="backup-row"><button type="button" class="btn primary" id="btn-backup-check">코드 검증하기</button></div>' +
+      '<p class="backup-msg" id="backup-import-msg" role="status" aria-live="polite"></p>' +
+      '<div id="backup-confirm-box" class="backup-confirm hidden">' +
+      '<p id="backup-confirm-summary"></p>' +
+      '<div class="backup-row">' +
+      '<button type="button" class="btn ghost" id="btn-backup-cancel">취소</button>' +
+      '<button type="button" class="btn primary" id="btn-backup-apply">확인 · 덮어쓰기</button>' +
+      '</div></div></div>' +
+      '<div class="modal-actions"><button type="button" class="btn ghost" id="btn-backup-close">닫기</button></div>';
+    openModal(html, true);
+
+    var exportEl = $('backup-export-code');
+    var exportMsg = $('backup-export-msg');
+    var importEl = $('backup-import-code');
+    var importMsg = $('backup-import-msg');
+    var confirmBox = $('backup-confirm-box');
+    var confirmSummary = $('backup-confirm-summary');
+    var pendingSave = null;
+
+    exportEl.value = encodeSaveCode(save);
+
+    $('btn-backup-copy').addEventListener('click', function () {
+      var code = exportEl.value;
+      function ok() { exportMsg.className = 'backup-msg ok'; exportMsg.textContent = '백업 코드를 복사했어요! 안전한 곳에 메모해 두세요.'; sfx('tap'); }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(ok).catch(function () {
+          exportEl.select();
+          try { document.execCommand('copy'); ok(); } catch (e) { exportMsg.className = 'backup-msg err'; exportMsg.textContent = '자동 복사에 실패했어요. 위 상자에서 직접 선택해 복사해 주세요.'; }
+        });
+      } else {
+        exportEl.select();
+        try { document.execCommand('copy'); ok(); } catch (e) { exportMsg.className = 'backup-msg err'; exportMsg.textContent = '위 상자에서 코드를 직접 선택해 복사해 주세요.'; }
+      }
+    });
+
+    $('btn-backup-check').addEventListener('click', function () {
+      var res = decodeAndValidateSaveCode(importEl.value);
+      if (!res.ok) {
+        pendingSave = null;
+        confirmBox.classList.add('hidden');
+        importMsg.className = 'backup-msg err';
+        importMsg.textContent = res.error;
+        sfx('erase');
+        return;
+      }
+      pendingSave = res.save;
+      var cl = Object.keys(pendingSave.cleared).length;
+      var catsN = 0;
+      for (var i = 0; i < Cats.list.length; i++) if ((pendingSave.twinkle[i] || 0) >= 1) catsN++;
+      importMsg.className = 'backup-msg ok';
+      importMsg.textContent = '유효한 백업 코드예요! 아래 내용을 확인 후 적용하세요.';
+      confirmSummary.textContent = '클리어 ' + cl + '판 · 고양이 ' + catsN + '/' + Cats.list.length + ' · 별가루 ' + pendingSave.starDust + ' · 연속 ' + (pendingSave.streak.count || 0) + '일 — 현재 기록을 이 백업으로 덮어쓸까요?';
+      confirmBox.classList.remove('hidden');
+      sfx('tap');
+    });
+
+    $('btn-backup-cancel').addEventListener('click', function () {
+      pendingSave = null;
+      confirmBox.classList.add('hidden');
+      importMsg.textContent = '';
+    });
+
+    $('btn-backup-apply').addEventListener('click', function () {
+      if (!pendingSave) return;
+      save = normalizeSave(pendingSave);
+      persist();
+      closeModal();
+      showScreen('home');
+      sfx('star');
+      note('진행 데이터를 불러왔어요! ✨');
+    });
+
+    $('btn-backup-close').addEventListener('click', closeModal);
   }
 
   // ── 토스트 ──
@@ -857,6 +1214,16 @@
     var n = nextStageIdx();
     openStage(n >= 0 ? n : 0);
   });
+  var dailyBtnEl = $('btn-daily');
+  if (dailyBtnEl) dailyBtnEl.addEventListener('click', function () { sfx('tap'); openDailyPuzzle(); });
+  var backupBtnEl = $('btn-backup');
+  if (backupBtnEl) backupBtnEl.addEventListener('click', function () { sfx('tap'); openBackupModal(); });
+  var zoomBtnEl = $('btn-zoom');
+  if (zoomBtnEl) zoomBtnEl.addEventListener('click', function () {
+    if (!game) return;
+    sfx('tap'); haptic(6);
+    setZoom(!game.zoomed);
+  });
   $('btn-sound').addEventListener('click', function () {
     save.settings.sound = !save.settings.sound; persist(); renderHome();
     if (save.settings.sound) sfx('tap');
@@ -877,22 +1244,54 @@
   var _openStage = openStage;
   openStage = function (idx, opts) { _openStage(idx, opts); if (!(opts && opts.noHistory)) { try { history.pushState({ screen: 'game' }, ''); } catch (e) { } } };
 
-  // 서비스 워커 등록 (PWA 오프라인)
+  // ── 서비스 워커 등록 + 새 버전 waiting 업데이트 배너 ──
+  var swWaiting = null, swRefreshing = false;
+  function showSwUpdateBanner(worker) {
+    swWaiting = worker || swWaiting;
+    var banner = $('sw-update-banner');
+    if (banner) banner.classList.remove('hidden');
+  }
+  function hideSwUpdateBanner() {
+    var banner = $('sw-update-banner');
+    if (banner) banner.classList.add('hidden');
+  }
+  var swApplyBtn = $('btn-sw-apply');
+  if (swApplyBtn) swApplyBtn.addEventListener('click', function () {
+    if (!swWaiting) { hideSwUpdateBanner(); return; }
+    swApplyBtn.disabled = true;
+    swApplyBtn.textContent = '적용 중…';
+    try { swWaiting.postMessage({ type: 'SKIP_WAITING' }); }
+    catch (e) { window.location.reload(); }
+  });
+  var swDismissBtn = $('btn-sw-dismiss');
+  if (swDismissBtn) swDismissBtn.addEventListener('click', function () { sfx('tap'); hideSwUpdateBanner(); });
+
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (swRefreshing) return;
+      swRefreshing = true;
+      window.location.reload();
+    });
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('./sw.js').catch(function () { /* 미지원/실패 시 온라인 모드로 동작 */ });
+      navigator.serviceWorker.register('./sw.js').then(function (reg) {
+        if (reg.waiting) showSwUpdateBanner(reg.waiting);
+        reg.addEventListener('updatefound', function () {
+          var nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', function () {
+            if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+              showSwUpdateBanner(nw);
+            }
+          });
+        });
+      }).catch(function () { /* 미지원/실패 시 온라인 모드로 동작 */ });
     });
   }
 
-  // 원격 데이터(data/*.json)가 새 버전으로 갱신되면 화면을 다시 그린다 (로컬 번들은 그대로 폴백)
+  // 원격 데이터(data/*.json)가 새 버전으로 갱신되면 홈 화면을 다시 그린다 (게임 중에는 Remote가 보류)
   function onRemoteData() {
-    if (game && game.puzzle) {
-      var np = PUZZLES[game.idx];
-      if (np && !game.solved && np.size === game.puzzle.size) game.puzzle = np;
-      else if (!game.solved) { game = null; closeModal(); showScreen('home'); return; }
-    }
+    if (isGameActive()) return;
     renderHome();
-    if (game && $('screen-game').classList.contains('active')) refreshGame();
   }
 
   // 시작
@@ -900,6 +1299,12 @@
   renderHome();
   window.__starcat = {
     openStage: function (i) { openStage(i); },
+    openDaily: function () { openDailyPuzzle(); },
+    openBackup: function () { openBackupModal(); },
+    setZoom: setZoom,
+    encodeSaveCode: encodeSaveCode,
+    decodeAndValidateSaveCode: decodeAndValidateSaveCode,
+    showSwUpdateBanner: showSwUpdateBanner,
     state: function () { return { save: save, game: game, ui: ui }; },
     pet: function () { return { state: petState, frame: petFrame, taps: petTaps }; },
     metrics: function () { var m = Telemetry ? Telemetry.metrics() : {}; if (Remote) m.data = Remote.status(); m.appVersion = APP_VERSION; return m; },
@@ -907,5 +1312,5 @@
   };
   window.addEventListener('starcat:data', onRemoteData);
   if (Telemetry) Telemetry.checkReturnDay();
-  if (Remote) Remote.init();
+  if (Remote) Remote.init({ isBusy: isGameActive });
 })();

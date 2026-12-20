@@ -21,8 +21,18 @@
 <body>
 <div id="app" class="app">
 
+  <!-- SW 업데이트 배너 (새 서비스 워커 waiting 감지 시 표시) -->
+  <div id="sw-update-banner" class="sw-banner hidden" role="status" aria-live="polite">
+    <span class="sw-banner-text">✦ 새 버전 있어요</span>
+    <div class="sw-banner-actions">
+      <button type="button" id="btn-sw-apply" class="sw-banner-apply">지금 적용</button>
+      <button type="button" id="btn-sw-dismiss" class="sw-banner-close" aria-label="새 버전 알림 닫기">✕</button>
+    </div>
+  </div>
+
   <!-- ═══════════ 홈 ═══════════ -->
   <main id="screen-home" class="screen active" aria-label="홈">
+    <div class="home-starfield" aria-hidden="true"></div>
     <header class="topbar">
       <div class="brand">
         <div class="brand-logo" aria-hidden="true">
@@ -66,7 +76,13 @@
         <p class="hero-kicker">✦ 오늘의 별자리</p>
         <h2 class="hero-title">별을 모아 <b>고양이 별자리</b>를<br>완성해 보세요!</h2>
         <p class="hero-desc" id="hero-desc">매 행·열·구역에 별을 정확히 놓으면 별자리 고양이가 깨어나요.</p>
-        <button id="btn-continue" class="btn primary hero-cta">이어서 하기 <small id="continue-label">스테이지 1</small></button>
+        <div class="hero-actions">
+          <button id="btn-continue" class="btn primary hero-cta">이어서 하기 <small id="continue-label">스테이지 1</small></button>
+          <button type="button" id="btn-daily" class="btn ghost hero-daily" aria-label="오늘의 퍼즐 도전">
+            <span class="hd-left">📅 오늘의 퍼즐</span>
+            <small id="daily-status">6×6 · 1★</small>
+          </button>
+        </div>
       </div>
     </section>
 
@@ -85,7 +101,11 @@
     <section id="tab-collection" class="tab-panel hidden" role="tabpanel" aria-label="고양이 도감"></section>
 
     <footer class="footnote">
-      스타캣 프로토타입 v0.1.6 · 오프라인 PWA · 광고 SDK 미연동(테스트 모드)<br>
+      <div class="foot-actions">
+        <button type="button" id="btn-backup" class="foot-btn">💾 데이터 백업 · 복원</button>
+        <a href="./privacy.html" class="foot-link">개인정보처리방침</a>
+      </div>
+      스타캣 프로토타입 v0.2.0 · 오프라인 PWA · 광고 SDK 미연동(테스트 모드)<br>
       Star Battle 규칙은 누구나 자유롭게 즐길 수 있는 퍼즐 규칙입니다.
     </footer>
   </main>
@@ -110,13 +130,18 @@
 
     <div class="game-layout">
       <div class="board-wrap">
-        <div id="board" class="board" aria-label="퍼즐 판"></div>
+        <div id="board-viewport" class="board-viewport">
+          <div id="board" class="board" aria-label="퍼즐 판"></div>
+        </div>
         <div id="toast" class="toast" role="status" aria-live="polite"></div>
       </div>
       <aside class="side">
         <div class="progress-line">
           <span>놓은 별 <b id="progress-stars">0 / 5</b></span>
-          <span id="progress-hint">힌트 0회</span>
+          <div class="progress-right">
+            <button type="button" id="btn-zoom" class="zoom-btn hidden" aria-pressed="false" aria-label="보드 확대 전환">🔍 확대</button>
+            <span id="progress-hint">힌트 0회</span>
+          </div>
         </div>
         <div class="dock" id="dock">
           <div class="mode-toggle" role="group" aria-label="칸 표시 모드">
