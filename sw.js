@@ -1,0 +1,66 @@
+/* 스타캣 StarCat — Service Worker (오프라인 PWA 캐시)
+ * 전략: 설치 시 앱 셸 전체를 캐시(precache) → 요청은 캐시 우선(stale-while-revalidate).
+ * GitHub Pages 하위 경로(/repo/)에서도 동작하도록 모든 경로는 상대 경로를 쓴다. */
+var VERSION = 'starcat-v0.1.1';
+var ASSETS = [
+  './',
+  './index.html',
+  './css/style.css',
+  './fonts/starcat-hand.woff2',
+  './js/engine.js',
+  './js/puzzles.js',
+  './js/constellations.js',
+  './js/ads.js',
+  './js/app.js',
+  './manifest.json',
+  './icons/icon.svg',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/icon-maskable-512.png',
+  './icons/apple-touch-icon-180.png'
+];
+
+self.addEventListener('install', function (event) {
+  event.waitUntil(
+    caches.open(VERSION).then(function (cache) { return cache.addAll(ASSETS); }).then(function () { return self.skipWaiting(); })
+  );
+});
+
+self.addEventListener('activate', function (event) {
+  event.waitUntil(
+    caches.keys().then(function (keys) {
+      return Promise.all(keys.filter(function (k) { return k !== VERSION; }).map(function (k) { return caches.delete(k); }));
+    }).then(function () { return self.clients.claim(); })
+  );
+});
+
+self.addEventListener('fetch', function (event) {
+  var req = event.request;
+  if (req.method !== 'GET') return;
+  var url;
+  try { url = new URL(req.url); } catch (e) { return; }
+  if (url.origin !== self.location.origin) return;
+
+  event.respondWith(
+    caches.open(VERSION).then(function (cache) {
+      return cache.match(req, { ignoreSearch: true }).then(function (hit) {
+        if (hit) {
+          // 캐시 우선 + 백그라운드 갱신
+          event.waitUntil(
+            fetch(req).then(function (res) {
+              if (res && res.ok) return cache.put(req, res.clone());
+            }).catch(function () { /* 오프라인: 캐시 유지 */ })
+          );
+          return hit;
+        }
+        return fetch(req).then(function (res) {
+          if (res && res.ok && res.type === 'basic') cache.put(req, res.clone());
+          return res;
+        }).catch(function () {
+          // 내비게이션 오프라인 폴백
+          return cache.match('./index.html').then(function (fb) { return fb || Response.error(); });
+        });
+      });
+    })
+  );
+});

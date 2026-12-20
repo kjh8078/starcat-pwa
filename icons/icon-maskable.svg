@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="sky" cx="30%" cy="20%" r="95%">
+      <stop offset="0" stop-color="#4a3aa8"/>
+      <stop offset="0.55" stop-color="#251c5e"/>
+      <stop offset="1" stop-color="#120f2b"/>
+    </radialGradient>
+    <linearGradient id="fur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff8e6"/>
+      <stop offset="1" stop-color="#ffd3e6"/>
+    </linearGradient>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="6" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <!-- 마스커블: 꽉 찬 배경 + 안전 영역(중앙 80%) 안에 내용 -->
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <g transform="translate(256 256) scale(0.76) translate(-256 -256)">
+    <path d="M 414 46 A 76 76 0 1 0 476 182 A 62 62 0 1 1 414 46 Z" fill="#ffe27a" opacity="0.95"/>
+    <g fill="#ffffff" filter="url(#glow)">
+      <circle cx="62" cy="78" r="6"/><circle cx="92" cy="170" r="4"/><circle cx="468" cy="262" r="5"/>
+      <circle cx="48" cy="392" r="4.5"/><circle cx="462" cy="404" r="4"/>
+    </g>
+    <path d="M 106 250 L 118 92 L 200 178 C 218 170 294 170 312 178 L 394 92 L 406 250 C 440 290 430 380 370 420 C 330 446 182 446 142 420 C 82 380 72 290 106 250 Z" fill="url(#fur)"/>
+    <path d="M 136 128 L 140 204 L 190 170 Z" fill="#ffb3d1" opacity="0.9"/>
+    <path d="M 376 128 L 372 204 L 322 170 Z" fill="#ffb3d1" opacity="0.9"/>
+    <ellipse cx="158" cy="334" rx="28" ry="16" fill="#ff9ec4" opacity="0.45"/>
+    <ellipse cx="354" cy="334" rx="28" ry="16" fill="#ff9ec4" opacity="0.45"/>
+    <g fill="#ffc94d" filter="url(#glow)">
+      <path transform="translate(206 298) scale(0.7)" d="M0,-47 L13.5,-15.5 45,-13 21,9 29,43 0,25 -29,43 -21,9 -45,-13 -13.5,-15.5 Z"/>
+      <path transform="translate(306 298) scale(0.7)" d="M0,-47 L13.5,-15.5 45,-13 21,9 29,43 0,25 -29,43 -21,9 -45,-13 -13.5,-15.5 Z"/>
+    </g>
+    <circle cx="198" cy="290" r="4.5" fill="#ffffff" opacity="0.95"/>
+    <circle cx="298" cy="290" r="4.5" fill="#ffffff" opacity="0.95"/>
+    <path d="M 244 340 L 268 340 L 256 354 Z" fill="#ff8fb3"/>
+    <path d="M 256 354 q -10 16 -24 9 M 256 354 q 10 16 24 9" fill="none" stroke="#c987b0" stroke-width="5" stroke-linecap="round"/>
+    <path d="M 122 336 L 58 322 M 122 356 L 58 368 M 390 336 L 454 322 M 390 356 L 454 368" stroke="#ffffff" stroke-opacity="0.8" stroke-width="5" stroke-linecap="round"/>
+    <path transform="translate(256 216) scale(0.34)" d="M0,-47 L13.5,-15.5 45,-13 21,9 29,43 0,25 -29,43 -21,9 -45,-13 -13.5,-15.5 Z" fill="#ffe27a"/>
+  </g>
+</svg>

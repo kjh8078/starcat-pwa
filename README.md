@@ -1,0 +1,81 @@
+# 🐱 스타캣 StarCat — Star Battle 두뇌 퍼즐 PWA 프로토타입 v0.1.1
+
+> 별을 모아 고양이 별자리 12종을 완성하는 Star Battle(별 2개) 계열 논리 퍼즐.
+> 순수 정적 파일(HTML/CSS/JS/SVG/WOFF2) · 런타임 번들 약 469KB · 오프라인 PWA.
+>
+> ⚠️ **프로토타입 데모 버전**입니다. 광고는 **AdMob 테스트 목업** 상태(SDK 미연동)라 실제 광고가 나오지 않으며, 결제·수집·계정 기능이 없습니다.
+>
+> 🔗 라이브 데모: **https://kjh8078.github.io/starcat-pwa/**(공개 GitHub Pages)
+> 📱 폰 설치: Chrome에서 위 주소를 연 뒤 우측 상단 **⋮ → 「홈 화면에 추가」** → 스타캣 아이콘으로 전체 화면 실행(오프라인 동작).
+
+## 바로 실행 (로컬)
+
+```bash
+cd work/starcat_pwa
+python3 -m http.server 8080     # → http://localhost:8080
+```
+※ Service Worker(PWA 오프라인)는 `http://localhost` 또는 HTTPS에서만 동작합니다. `file://`로 열어도 게임은 동작합니다.
+
+## 파일 구성
+
+| 파일 | 역할 |
+|---|---|
+| `index.html` | 앱 셸 (홈 · 게임 화면 · 모달 루트). viewport-fit=cover, safe-area 반영 |
+| `css/style.css` | 파스텔 밤하늘 테마, 모바일 우선, Z Fold8 접힘(390)/펼침(884) 대응. 제목·캐치프레이즈 = 손글씨(`StarCat Hand`), UI·숫자·안내 = 고딕(`Pretendard` → `Noto Sans KR` → 시스템 sans-serif) |
+| `fonts/starcat-hand.woff2`, `fonts/OFL.txt` | 제목용 손글씨 웹폰트 — 나눔손글씨 펜(Nanum Pen, SIL OFL 1.1)을 앱에 쓰인 글자만으로 서브셋해 자체 호스팅(약 76KB, 오프라인 포함). 고딕은 기기 시스템/설치 폰트 사용 |
+| `js/engine.js` | **퍼즐 엔진** — Star Battle 생성기 · 제약 전파 솔버 · 유일해 카운터 · 집중(counting) 논리 기법 · 논리 힌트 · 판정 |
+| `js/puzzles.js` | 사전 생성 **24스테이지**(5×5·1★ / 6×6·1★ / 8×8·2★ / 10×10·2★ ×6). 전부 유일해·연결성·힌트 완주·**논리 풀이 가능** 검증 |
+| `js/constellations.js` | 고양이 별자리 12종 데이터 + 초경량 SVG 렌더러 |
+| `js/ads.js` | **광고 자리 목업**(테스트 모드) — 보상형(힌트·별가루 2배) / 전면(Lv11+, 3레벨당 1회). AdMob 교체 지점 주석 |
+| `js/app.js` | 화면 전환·보드 SVG 렌더·탭 모드·Undo·힌트·승리·저장(localStorage)·WebAudio 효과음·SW 등록 |
+| `manifest.json`, `sw.js`, `icons/` | PWA (standalone, 192/512/maskable PNG, apple-touch 180, 오프라인 precache 15개) |
+| `tools/generate_puzzles.html`, `tools/run_forge.py` | 빌드타임 퍼즐 공장(Playwright로 JS 엔진을 실행해 `js/puzzles.js` 생성·삼중 검증) |
+| `tools/_forge_stages.json` | 공장 중간 출력(24판 원본 JSON) |
+| `tests/test_engine.html`, `tests/run_tests.py`, `tests/fonts.conf` | 엔진 테스트 페이지 + 통합 검증(UI·PWA·오프라인·스크린샷). `fonts.conf`는 샌드박스 렌더 전용(배포 제외) |
+| `tests/last_report.json` | 최근 테스트 리포트 |
+| `icons/build_icons.py` | SVG → PNG 아이콘 렌더 |
+| `preview_home.png`, `preview_game.png` | 390×844(DIP, DPR2) 검수 스크린샷 |
+| `preview_home_v2.png`, `preview_game_v2.png`, `preview_collection_v2.png` | 폰트 분리(손글씨 제목 + 고딕 UI) 적용 후 재촬영본 |
+| `preview_collection.png`, `tests/qa_*.png` | 도감·모달·Fold 펼침 레이아웃 검수 스크린샷 |
+| `PLAN_2WEEK.md` | Day 1~14 실행 계획 · 검증 게이트(G1~G5) |
+
+## 게임 규칙 (Star Battle)
+
+1. 모든 **행 · 열 · 구역**에 별을 정확히 **s 개**(5×5·6×6는 1개, 8×8·10×10은 2개) 놓는다.
+2. 별끼리 **상하좌우·대각 8칸** 안에 붙어 있으면 안 된다.
+3. 모든 행·열·구역이 딱 맞고 별이 붙지 않으면 클리어. 모든 퍼즐의 정답은 **단 하나**(유일해).
+
+조작: 하단 모드 토글 `× 제외` / `★ 배치` / `↻ 순환(×→★→지우기)` · `↶ 실행취소` · `💡 힌트(보상형 광고 목업 3초)` · `? 규칙`.
+
+## 퍼즐 공장 다시 돌리기 / 테스트
+
+```bash
+# (샌드박스) Chromium 라이브러리 경로 지정
+export LD_LIBRARY_PATH=/workspace/.chrome-libs/lib
+python3 tools/run_forge.py      # 24스테이지 생성 → js/puzzles.js (유일해·규칙·연결성 삼중 검증)
+python3 icons/build_icons.py    # 아이콘 PNG 재생성
+python3 tests/run_tests.py      # 엔진 195 + UI/PWA 42 항목 + 스크린샷 캡처
+```
+
+### 생성 방식 요약
+1. `randomSolutionPlacement`: 행마다 s개의 열을 골라(인접 금지·열 개수 s) 무작위 해 배치 하나를 만든다.
+2. `voronoiMini`: 별 씨앗에서 멀티소스 BFS로 "별 1개씩 든 연결 미니 구역"을 만든다(2★는 `pairMinis`로 인접 미니 구역을 짝지어 **별 2개 구역 N개**로 병합).
+3. `tuneToUnique`: 해를 `probe`개까지 열거해 **가장 많은 대체 해에 등장하는 경계 셀**을 이웃 구역으로 옮기며 해 개수를 줄인다(별 셀은 옮기지 않음 → 목표 해는 항상 유효). `countSolutions()===1`이 되면 통과.
+4. `rate`: 전파(단일 후보·완성 유닛) + 집중(counting: 구역 부분집합과 행/열 밴드의 별 수 일치) 기법, 1단계 되짚기(가정→전파→모순) 횟수로 난이도 `guesses`를 기록.
+5. `requireLogic: true` 옵션으로 4단계까지 풀리는 퍼즐만 채택(현재 24판 모두 통과: 티어1 `guesses` 1~3 → 티어4 31~44).
+
+## 광고(AdMob) 교체 지점 — 2주차
+
+- `js/ads.js`의 `showRewarded(placement)` / `showInterstitial(placement)` 시그니처(Promise)를 유지한 채
+  `@capacitor-community/admob`의 `AdMob.showRewardVideoAd()` / `AdMob.showInterstitial()`로 교체.
+- 파일 상단에 테스트 광고 ID(`ca-app-pub-3940256099942544/...`)와 UMP 동의 호출 위치 주석이 있음.
+- 정책: 첫 세션 전면 0 · 스테이지 11부터 · 3스테이지당 1회 상한 · 플레이 중 배너 금지 (`Ads.CONFIG`, `shouldShowInterstitial()`).
+- 현재는 **테스트 모드**(SDK 미연동) — 실제 광고가 나오지 않습니다.
+
+## GitHub Pages 배포 (라이브)
+
+- **저장소**: https://github.com/kjh8078/starcat-pwa (public) · **사이트**: https://kjh8078.github.io/starcat-pwa/
+- Pages 설정: `main` 브랜치 `/` 루트. 배포 브랜치에는 런타임 파일만 올립니다 — `index.html`, `css/`, `js/`, `icons/`(build_icons.py 제외), `fonts/`, `manifest.json`, `sw.js`, `README.md`.
+- 개발·검증 파일(`tools/`, `tests/`, `PLAN_2WEEK.md`, `preview_*.png`)은 배포 브랜치에 올리지 않습니다.
+- 모든 경로가 **상대 경로**(`./js/…`)라 `https://<user>.github.io/<repo>/` 하위 경로에서 그대로 동작하며, Service Worker(`sw.js`, `starcat-v0.1.1`)가 앱 셸과 손글씨 폰트까지 미리 캐시합니다.
+- 수정 후 재배포: 런타임 파일을 바꿔 커밋·푸시 → `sw.js`의 `VERSION`을 올리면 폰 캐시가 갱신됩니다.
