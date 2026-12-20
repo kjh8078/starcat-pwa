@@ -1,4 +1,4 @@
-# 🐱 스타캣 StarCat — Star Battle 두뇌 퍼즐 PWA 프로토타입 v0.3.0
+# 🐱 스타캣 StarCat — Star Battle 두뇌 퍼즐 PWA 프로토타입 v0.3.1
 
 > 별을 모아 고양이 별자리 12종을 완성하는 Star Battle(별 2개) 계열 논리 퍼즐.
 > 순수 정적 파일(HTML/CSS/JS/SVG/WOFF2) · 빌드 없음 · 오프라인 PWA.
@@ -6,6 +6,7 @@
 > ✨ v0.1.4: 홈 히어로 고양이 **아린이 살아 움직이는 스프라이트**로 — 평상시 idle 루프(별눈 깜빡임), **탭하면 손인사(waving) → 폴짝 점프(jumping) 1회 후 idle 복귀** + 작은 별가루 파티클.
 > ✨ v0.1.5: 스테이지 1 튜토리얼 시작 직전 **완성 예시 카드** — 스테이지 1 정답 배치를 그대로 미니 보드(★5·연한 ×·색깔 구역 경계)로 보여 주고, 큰 **`따라 해 보기 →`** 로 기존 발바닥 5스텝 튜토리얼 시작(작은 `건너뛰기` 링크로 일반 플레이).
 > ✨ v0.1.6: **원격 데이터 분리**(`data/*.json` + `js/remote-data.js`) 및 **초경량 지표·에러 훅**(`js/telemetry.js`).
+> ✨ **v0.3.1**: 공모 채택 **아린(ARIN) 최종 에셋** 적용 — 홈 히어로 스프라이트(`assets/arin_sheet.webp`, 1152×624 6×3 유지·117 KB) 교체, **PWA 앱 아이콘 5종**(512·192·maskable 512·apple 180·48) 교체, **투명 PNG 8종**(`assets/arin/`)을 튜토리얼 아바타·예시 카드·규칙/승리/하트 회복 모달·도감 안내 스트립에 반영. 기존 24판·12별자리·예시 카드·발바닥 튜토리얼·v0.3.0 하트/규칙/별가루 교환 로직 보존, `sw.js` `starcat-v0.3.1`.
 > ✨ **v0.3.0**: **하트 시스템**(최대 5 · 오답/충돌 -1 · 1~5판 면제 · 30분 자동회복 · 광고 목업 +2 · 자정 리셋, 수치 `BALANCE` 상수 분리), **초반 난이도 완화**(s01·s02 4×4 guesses1 · s03 g0 · s04·s05 g1 정답 중복 해소 · s06 g2 → s07 6×6 g4 완충), 홈 **핵심 규칙 명시**, 1→2판 안내+**자동 × 기본 ON**, wrong-star 교정 **무료**, **별가루 소비처 2종**(힌트권 20·하트 회복 30). 상세 `CHANGELOG_v0.3.0.md`.
 > ✨ **v0.2.0**:
 > - **디자인 고급화**: 보드·카드 미세 질감(그라데이션·그림자·내부 하이라이트), 홈 CSS 별빛 파티클(`prefers-reduced-motion` 존중), 클리어 승리 모달 **별자리 선 순차 `stroke-dashoffset` 이어짐 연출**, 도감 카드 색상 아우라, 소형폰·390px·884px 반응형 가독성(터치 타깃 ≥ 40px).
@@ -33,7 +34,8 @@ python3 -m http.server 8080     # → http://localhost:8080
 | `privacy.html` | **v0.2.0** 개인정보처리방침 초안(수집 없음 · localStorage 로컬 저장 · 광고 테스트 목업 · 사업자 정보 `[확인 필요]` 플레이스홀더 · 오프라인 캐시 포함) |
 | `css/style.css` | 파스텔 밤하늘 테마, CSS 별빛 파티클(`prefers-reduced-motion` 존중), 보드/카드 미세 질감, 별자리 선 순차 애니메이션, 소형폰(≤360)/390/884(Fold 펼침) 대응 |
 | `fonts/starcat-hand.woff2`, `fonts/OFL.txt` | 제목용 손글씨 웹폰트 — 나눔손글씨 펜(Nanum Pen, SIL OFL 1.1)을 앱에 쓰인 글자만으로 서브셋해 자체 호스팅(약 76KB, 오프라인 포함). 고딕은 기기 시스템/설치 폰트 사용 |
-| `assets/arin_sheet.webp` | 홈 히어로용 **아린 스프라이트 시트** — 1152×624, 192×208 셀 6열×3행(무손실 WebP 약 265KB). `work/pets/arin/spritesheet.webp`(8×9)에서 홈에 쓰는 3행만 크롭: row 0 idle(6프레임·루프) / row 1 waving(4프레임) / row 2 jumping(5프레임). 배경 달·별빛 후광은 `index.html` `.hero-sky` SVG가 담당 |
+| `assets/arin_sheet.webp` | 홈 히어로용 **아린 스프라이트 시트** — 1152×624, 192×208 셀 6열×3행(WebP 약 117KB, v0.3.1 최종 아린 교체본). row 0 idle(6프레임·루프) / row 1 waving(4프레임) / row 2 jumping(5프레임). 배경 달·별빛 후광은 `index.html` `.hero-sky` SVG가 담당 |
+| `assets/arin/*.png` | **v0.3.1 아린 투명 PNG 8종** — idle·wave·jump·happy·holdstar·pout·sleep·tutorial_badge (UI 표시 크기에 맞춰 리샘플·256색 팔레트 최적화, alphabox 투명 유지). 예시 카드(wave)·튜토리얼 말풍선(holdstar)·규칙 모달(badge)·승리 모달(happy/jump)·하트 회복 모달(pout/sleep)·도감 안내(idle)에 사용 |
 | `js/engine.js` | **퍼즐 엔진** — Star Battle 생성기 · 제약 전파 솔버 · 유일해 카운터 · 집중(counting) 논리 기법 · 논리 힌트 · 판정 · **v0.2.0 날짜 시드 결정적 일일 퍼즐 생성기**(`dateToSeed` · `generateDailyPuzzle`) |
 | `js/puzzles.js` | 사전 생성 **24스테이지** 로컬 폴백 번들(5×5·1★ / 6×6·1★ / 8×8·2★ / 10×10·2★ ×6). 전부 유일해·연결성·힌트 완주·**논리 풀이 가능** 검증. 런타임엔 `data/puzzles.json`이 우선 |
 | `js/constellations.js` | 고양이 별자리 12종 로컬 폴백 번들 + 초경량 SVG 렌더러 (런타임엔 `data/constellations.json` 우선) |
@@ -42,7 +44,7 @@ python3 -m http.server 8080     # → http://localhost:8080
 | `js/telemetry.js` | 초경량 지표·에러 훅(`v0.2.0`) — 외부 추적 SDK 없음. `localStorage` 로컬 링버퍼(최근 120이벤트·에러 30건) + 선택형 익명 카운터 엔드포인트(`CONFIG.endpoint` 빈 값이면 전송 0) |
 | `js/ads.js` | **v0.2.0 광고 어댑터 레이어** — `AdsAdapter`(`init`/`showRewarded`/`showInterstitial`) 인터페이스 분리, 기본 `MockAdsAdapter` 목업, 단일 교체 지점(`activeAdapter`) 명시. 기존 공개 API 시그니처 유지 |
 | `js/app.js` | 화면 전환·보드 SVG 렌더·탭 모드·Undo·힌트·승리(별자리 선 순차 이어짐)·저장(localStorage)·Base64 백업/복원·10×10 확대 토글+햅틱·오늘의 퍼즐·SW 업데이트 배너·스테이지 1 튜토리얼 & 완성 예시 카드·홈 아린 스프라이트 플레이어 |
-| `manifest.json`, `sw.js`, `icons/`, `assets/` | PWA (standalone, 192/512/maskable PNG, apple-touch 180, 오프라인 precache 22개 · `privacy.html` 포함 · `sw.js` VERSION `starcat-v0.2.0` · `SKIP_WAITING` 핸들러) |
+| `manifest.json`, `sw.js`, `icons/`, `assets/` | PWA (standalone, 48/192/512/maskable 512 PNG · apple-touch 180 · v0.3.1 최종 아린 아이콘 5종, 오프라인 precache 31개 · `privacy.html` 포함 · `sw.js` VERSION `starcat-v0.3.1` · `SKIP_WAITING` 핸들러) |
 | `docs/CONTENT_SCHEMA.md` · `CHANGELOG_v0.2.0.md` | **v0.2.0** 콘텐츠 확장 스키마 설계(25~36판·10×10·12×12·일일 퍼즐·하위호환 규칙) 및 변경 기록 |
 | `tests/run_v020_checks.py` | **v0.2.0** 네트워크·브라우저 불필요 정적 검증 스크립트(`python3 tests/run_v020_checks.py`) |
 | `tools/generate_puzzles.html`, `tools/run_forge.py` | 빌드타임 퍼즐 공장(Playwright로 JS 엔진을 실행해 `js/puzzles.js` 생성·삼중 검증) |
@@ -84,8 +86,8 @@ export LD_LIBRARY_PATH=/workspace/.chrome-libs/lib
 python3 tools/run_forge.py      # 24스테이지 생성 → js/puzzles.js (유일해·규칙·연결성 삼중 검증)
 python3 tools/export_data.py    # js/*.js → data/*.json + data/manifest.json (v0.1.6 원격 데이터)
 python3 icons/build_icons.py    # 아이콘 PNG 재생성
-python3 tests/run_v030_checks.py # v0.3.0 정적+퍼즐 검증 (node 있으면 유일해·guesses 실측)
-python3 tests/run_v020_checks.py # v0.2.0 정적 검증 (구버전 기준, v0.3.0에서는 버전 항목 FAIL 예상)
+python3 tests/run_v030_checks.py # v0.3.1 정적+퍼즐 검증 (node 있으면 유일해·guesses 실측)
+python3 tests/run_v020_checks.py # v0.2.0 정적 검증 (구버전 기준, v0.3.1에서는 버전 항목 FAIL 예상)
 python3 tests/run_tests.py      # 엔진 195 + UI/PWA 152 항목 + 스크린샷 캡처
 ```
 
@@ -109,5 +111,5 @@ python3 tests/run_tests.py      # 엔진 195 + UI/PWA 152 항목 + 스크린샷 
 - **저장소**: https://github.com/kjh8078/starcat-pwa (public) · **사이트**: https://kjh8078.github.io/starcat-pwa/
 - Pages 설정: `main` 브랜치 `/` 루트. 배포 브랜치에는 런타임 파일만 올립니다 — `index.html`, `privacy.html`, `css/`, `js/`, `data/`, `icons/`(build_icons.py 제외), `fonts/`, `assets/`, `manifest.json`, `sw.js`, `README.md`.
 - 개발·검증 파일(`tools/`, `tests/`, `PLAN_2WEEK.md`, `preview_*.png`)은 배포 브랜치에 올리지 않습니다.
-- 모든 경로가 **상대 경로**(`./js/…`)라 `https://<user>.github.io/<repo>/` 하위 경로에서 그대로 동작하며, Service Worker(`sw.js`, `starcat-v0.3.0`)가 앱 셸·개인정보처리방침·손글씨 폰트·아린 스프라이트·원격 데이터까지 미리 캐시합니다.
+- 모든 경로가 **상대 경로**(`./js/…`)라 `https://<user>.github.io/<repo>/` 하위 경로에서 그대로 동작하며, Service Worker(`sw.js`, `starcat-v0.3.1`)가 앱 셸·개인정보처리방침·손글씨 폰트·아린 스프라이트·원격 데이터까지 미리 캐시합니다.
 - 수정 후 재배포: 런타임 파일을 바꿔 커밋·푸시 → `sw.js`의 `VERSION`을 올리면 폰 캐시가 갱신되고 업데이트 배너가 표시됩니다.

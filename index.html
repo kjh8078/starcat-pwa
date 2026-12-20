@@ -12,6 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="스타캣">
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="./icons/icon-48.png" sizes="48x48" type="image/png">
 <link rel="icon" href="./icons/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon-180.png">
 <link rel="preload" href="./fonts/starcat-hand.woff2" as="font" type="font/woff2" crossorigin>
@@ -118,7 +119,7 @@
         <button type="button" id="btn-backup" class="foot-btn">💾 데이터 백업 · 복원</button>
         <a href="./privacy.html" class="foot-link">개인정보처리방침</a>
       </div>
-      스타캣 프로토타입 v0.3.0 · 오프라인 PWA · 광고 SDK 미연동(테스트 모드)<br>
+      스타캣 프로토타입 v0.3.1 · 오프라인 PWA · 광고 SDK 미연동(테스트 모드)<br>
       Star Battle 규칙은 누구나 자유롭게 즐길 수 있는 퍼즐 규칙입니다.
     </footer>
   </main>
@@ -142,8 +143,9 @@
     </div>
     <p id="stage-guide" class="stage-guide hidden" role="status"></p>
 
-    <!-- 스테이지 1 따라-누르기 튜토리얼 말풍선 바 -->
+    <!-- 스테이지 1 따라-누르기 튜토리얼 말풍선 바 (v0.3.1: 아린 최종 에셋 아바타) -->
     <div id="tutorial-bar" class="tut-bar hidden">
+      <img class="tut-avatar" src="./assets/arin/arin_holdstar.png" alt="" aria-hidden="true">
       <div id="tutorial-bubble" class="tut-bubble" role="status" aria-live="polite"></div>
       <button type="button" id="btn-tut-skip" class="tut-skip" aria-label="튜토리얼 건너뛰기">건너뛰기</button>
     </div>

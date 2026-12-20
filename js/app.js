@@ -13,7 +13,7 @@
   var Ads = window.StarCatAds;
   var Telemetry = window.StarCatTelemetry;
   var Remote = window.StarCatRemote;
-  var APP_VERSION = '0.3.0';
+  var APP_VERSION = '0.3.1';
 
   /* ═══════════ v0.3.0 밸런스 상수 (수치 조정은 이 블록만 수정) ═══════════
    * 하트: 최대 5 · 오답/충돌 확정 1회당 -1 · 1~5판 면제 · 30분마다 +1 자동회복
@@ -269,7 +269,7 @@
     haptic(35);
     if (save.hearts.count <= 0) {
       flashToast('💔 하트 -1 · 하트가 다 떨어졌어요!');
-      setTimeout(function () { openHeartRecoveryModal('하트가 다 떨어졌어요. 회복하면 바로 이어서 별을 놓을 수 있어요. (× 표시·실행취소는 지금도 가능해요)'); }, 650);
+      setTimeout(function () { openHeartRecoveryModal('하트가 다 떨어졌어요. 회복하면 바로 이어서 별을 놓을 수 있어요. (× 표시·실행취소는 지금도 가능해요)', 'pout'); }, 650);
     } else {
       flashToast('💔 하트 -1 · 남은 하트 ' + save.hearts.count + '개');
     }
@@ -363,9 +363,11 @@
       if (after) after();
     });
   }
-  function openHeartRecoveryModal(reason) {
+  function openHeartRecoveryModal(reason, pose) {
     syncHearts();
-    var html = '<h2>💔 하트 회복</h2>' +
+    // v0.3.1: 아린 최종 에셋 — 오답·하트 -1 직후엔 뾰로통(pout), 하트 부족으로 대기할 땐 꿀잠(sleep)
+    var heartArin = pose === 'pout' ? './assets/arin/arin_pout.png' : './assets/arin/arin_sleep.png';
+    var html = '<div class="modal-head"><img class="modal-arin" src="' + heartArin + '" alt="" aria-hidden="true"><h2>💔 하트 회복</h2></div>' +
       '<div class="shop-wallet"><span>♥ 하트 ' + save.hearts.count + '/' + BALANCE.hearts.max + '</span><span>✨ 별가루 ' + save.starDust + '</span></div>' +
       '<p style="margin-top:8px" id="heart-reason"></p>' +
       '<p>하트는 ' + BALANCE.hearts.recoverMinutes + '분마다 1개씩 자동으로 차고, 자정에 가득 리셋돼요.' +
@@ -540,7 +542,11 @@
   }
 
   function renderCollection() {
-    var html = '<div class="collection-grid">';
+    // v0.3.1: 도감 상단 아린 안내 스트립 (12별자리 카드 렌더는 그대로)
+    var html = '<div class="collection-guide">' +
+      '<img class="cg-arin" src="./assets/arin/arin_idle.png" alt="" aria-hidden="true">' +
+      '<div class="cg-body"><b>아린의 별자리 도감</b><span>스테이지를 클리어하면 12마리 별자리 고양이가 하나씩 깨어나요.</span></div></div>' +
+      '<div class="collection-grid">';
     Cats.list.forEach(function (cat, i) {
       var tw = save.twinkle[i] || 0, unlocked = tw >= 1;
       var twHtml = unlocked ? '✦'.repeat(Math.min(tw, 2)) + '✧'.repeat(Math.max(0, 2 - tw)) : '☆☆';
@@ -980,7 +986,7 @@
   function openTutorialExample() {
     var p = PUZZLES[0];
     var html = '<div class="example-card">' +
-      '<h2>이렇게 놓으면 성공! ✨</h2>' +
+      '<div class="modal-head example-head"><img class="modal-arin" src="./assets/arin/arin_wave.png" alt="" aria-hidden="true"><h2>이렇게 놓으면 성공! ✨</h2></div>' +
       '<div class="example-board" id="example-board">' + tutorialExampleSvg(p) + '</div>' +
       '<p class="example-lead">가로 · 세로 · 색깔 구역마다 별 1개!<br>별끼리 옆·대각선은 안 붙어요.</p>' +
       '<button type="button" class="btn primary block example-go" id="btn-example-go">따라 해 보기 →</button>' +
@@ -1237,7 +1243,10 @@
   function openWinModal(reward) {
     var p = game.puzzle, cats = Cats.list;
     var animCat = null;
-    var html = reward.isDaily ? '<h2>📅 오늘의 퍼즐 완성!</h2>' : '<h2>🎉 별자리 완성!</h2>';
+    // v0.3.1: 아린 최종 에셋 — 일반 클리어는 활짝 웃는 happy, 일일 퍼즐 완성은 점프(jump)
+    var winArin = reward.isDaily ? './assets/arin/arin_jump.png' : './assets/arin/arin_happy.png';
+    var html = '<div class="modal-head win-head"><img class="modal-arin" src="' + winArin + '" alt="" aria-hidden="true">' +
+      (reward.isDaily ? '<h2>📅 오늘의 퍼즐 완성!</h2>' : '<h2>🎉 별자리 완성!</h2>') + '</div>';
     if (reward.isDaily) {
       var dCat = cats[reward.dailyCat % cats.length];
       animCat = dCat;
@@ -1346,7 +1355,7 @@
 
   function openRulesModal() {
     var s = game ? game.puzzle.stars : 1;
-    var html = '<h2>스타캣 규칙</h2>' +
+    var html = '<div class="modal-head rules-head"><img class="modal-arin sm" src="./assets/arin/arin_tutorial_badge.png" alt="" aria-hidden="true"><h2>스타캣 규칙</h2></div>' +
       '<ul class="rules-list">' +
       '<li><span class="ri">' + ruleSvg('cols') + '</span><span>모든 <b>행 · 열 · 구역</b>에 별을 정확히 <b>' + s + '개</b>씩 놓아요.</span></li>' +
       '<li><span class="ri">' + ruleSvg('touch') + '</span><span>별끼리 <b>상하좌우 · 대각</b>으로 붙어 있으면 안 돼요. (주변 8칸은 모두 빈칸)</span></li>' +
