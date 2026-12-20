@@ -10,13 +10,13 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="스타캣">
-<link rel="manifest" href="./manifest.json?v=0.5.0">
-<link rel="icon" href="./icons/icon-48.png?v=0.5.0" sizes="48x48" type="image/png">
-<link rel="icon" href="./icons/icon-192.png?v=0.5.0" sizes="192x192" type="image/png">
-<link rel="apple-touch-icon" href="./icons/apple-touch-icon-180.png?v=0.5.0">
-<link rel="preload" href="./fonts/starcat-hand.woff2?v=0.5.0" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="./assets/arin_sheet.webp?v=0.5.0" as="image" type="image/webp">
-<link rel="stylesheet" href="./css/style.css?v=0.5.0">
+<link rel="manifest" href="./manifest.json?v=0.6.0">
+<link rel="icon" href="./icons/icon-48.png?v=0.6.0" sizes="48x48" type="image/png">
+<link rel="icon" href="./icons/icon-192.png?v=0.6.0" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon-180.png?v=0.6.0">
+<link rel="preload" href="./fonts/starcat-hand.woff2?v=0.6.0" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./assets/arin_sheet.webp?v=0.6.0" as="image" type="image/webp">
+<link rel="stylesheet" href="./css/style.css?v=0.6.0">
 </head>
 <body>
 <div id="app" class="app">
@@ -173,7 +173,7 @@
 
     <!-- 스테이지 1 따라-누르기 튜토리얼 말풍선 바 -->
     <div id="tutorial-bar" class="tut-bar hidden">
-      <img class="tut-avatar" src="./assets/arin/arin_holdstar.png?v=0.5.0" alt="" aria-hidden="true">
+      <img class="tut-avatar" src="./assets/arin/arin_holdstar.png?v=0.6.0" alt="" aria-hidden="true">
       <div id="tutorial-bubble" class="tut-bubble" role="status" aria-live="polite"></div>
       <button type="button" id="btn-tut-skip" class="tut-skip" aria-label="튜토리얼 건너뛰기">건너뛰기</button>
     </div>
@@ -181,7 +181,7 @@
     <!-- 2·3판 단계별 가이드 & 4판+ 힌트 이유 코치 바 (레이아웃 시프트 방지 높이 예약) -->
     <div class="coach-slot" id="coach-slot">
       <div id="coach-bar" class="coach-bar hidden" role="status" aria-live="polite">
-        <img class="coach-avatar" src="./assets/arin/arin_holdstar.png?v=0.5.0" alt="" aria-hidden="true">
+        <img class="coach-avatar" src="./assets/arin/arin_holdstar.png?v=0.6.0" alt="" aria-hidden="true">
         <span id="coach-text" class="coach-text"></span>
       </div>
     </div>
@@ -243,14 +243,16 @@
   <div id="modal-root" class="modal-root hidden" aria-hidden="true"></div>
 </div>
 
-<script src="./js/engine.js?v=0.5.0"></script>
-<script src="./js/puzzles.js?v=0.5.0"></script>
-<script src="./js/constellations.js?v=0.5.0"></script>
-<script src="./js/ads.js?v=0.5.0"></script>
-<script src="./js/telemetry.js?v=0.5.0"></script>
-<script src="./js/remote-data.js?v=0.5.0"></script>
-<script src="./js/icons.js?v=0.5.0"></script>
-<script src="./js/bgm.js?v=0.5.0"></script>
-<script src="./js/app.js?v=0.5.0"></script>
+<script src="./js/engine.js?v=0.6.0"></script>
+<script src="./js/puzzles.js?v=0.6.0"></script>
+<script src="./js/constellations.js?v=0.6.0"></script>
+<script src="./js/ads.js?v=0.6.0"></script>
+<script src="./js/billing.js?v=0.6.0"></script>
+<script src="./js/referral.js?v=0.6.0"></script>
+<script src="./js/telemetry.js?v=0.6.0"></script>
+<script src="./js/remote-data.js?v=0.6.0"></script>
+<script src="./js/icons.js?v=0.6.0"></script>
+<script src="./js/bgm.js?v=0.6.0"></script>
+<script src="./js/app.js?v=0.6.0"></script>
 </body>
 </html>

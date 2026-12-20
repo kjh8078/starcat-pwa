@@ -1,6 +1,6 @@
-/* 스타캣 StarCat — 인라인 SVG 아이콘 세트 (v0.5.0)
+/* 스타캣 StarCat — 인라인 SVG 아이콘 세트 (v0.6.0)
  * 밤하늘 배경 위 고시인성 크림(#FFF6E3) + 골드(#FFD86B) 2톤 · 선 굵기 2px↑.
- * 기존 19종 이름·톤 보존 + v0.5.0 신규 8종(home·settings·magnifier·bell·compass·music·share·freeze) = 총 27종.
+ * 기존 27종 이름·톤 보존 + v0.6.0 신규 4종(play·store·gift·invite) = 총 31종.
  * 사용: StarCatIcons.svg('heart') → <svg class="sc-icon">…</svg> 문자열 */
 (function (root) {
   'use strict';
@@ -32,7 +32,11 @@
     compass: '<circle cx="12" cy="12" r="8.6" fill="' + S + '" stroke="' + C + '" stroke-width="2.1"/><path d="m15.8 8.2-2.2 5.4-5.4 2.2 2.2-5.4Z" fill="' + G + '" stroke="' + C + '" stroke-width="1.3" stroke-linejoin="round"/><circle cx="12" cy="12" r="1.3" fill="' + D + '"/><path d="M12 2.4v2M12 19.6v2M2.4 12h2M19.6 12h2" stroke="' + G + '" stroke-width="2" stroke-linecap="round"/>',
     music: '<path d="M9.5 17.5V6.2l10-2v11.3" fill="none" stroke="' + C + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7" cy="17.8" r="2.6" fill="' + G + '"/><circle cx="17" cy="15.8" r="2.6" fill="' + G + '"/>',
     share: '<circle cx="17.5" cy="5.5" r="2.6" fill="' + G + '" stroke="' + C + '" stroke-width="1.4"/><circle cx="6.5" cy="12" r="2.6" fill="' + C + '"/><circle cx="17.5" cy="18.5" r="2.6" fill="' + G + '" stroke="' + C + '" stroke-width="1.4"/><path d="m8.8 10.7 6.4-3.9M8.8 13.3l6.4 3.9" stroke="' + C + '" stroke-width="2.1" stroke-linecap="round"/>',
-    freeze: '<path d="M12 2.8v18.4M4 7.4l16 9.2M20 7.4 4 16.6" stroke="' + P + '" stroke-width="2.1" stroke-linecap="round"/><path d="m9.5 5 2.5 2 2.5-2M9.5 19l2.5-2 2.5 2" fill="none" stroke="' + C + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.2" fill="' + C + '"/>'
+    freeze: '<path d="M12 2.8v18.4M4 7.4l16 9.2M20 7.4 4 16.6" stroke="' + P + '" stroke-width="2.1" stroke-linecap="round"/><path d="m9.5 5 2.5 2 2.5-2M9.5 19l2.5-2 2.5 2" fill="none" stroke="' + C + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.2" fill="' + C + '"/>',
+    play: '<rect x="3" y="5" width="18" height="14" rx="3.2" fill="' + S + '" stroke="' + C + '" stroke-width="2.1"/><path d="M10 8.8 15.8 12 10 15.2Z" fill="' + G + '" stroke="' + G + '" stroke-width="1.2" stroke-linejoin="round"/>',
+    store: '<path d="M4 9.5 5.4 4.5h13.2L20 9.5" fill="' + S + '" stroke="' + C + '" stroke-width="2.1" stroke-linejoin="round"/><path d="M4 9.5a2.6 2.6 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.6 2.6 0 0 0 5.3 0" fill="none" stroke="' + G + '" stroke-width="2.1" stroke-linecap="round"/><path d="M5.5 11.8v7.7h13v-7.7" fill="' + S + '" stroke="' + C + '" stroke-width="2.1" stroke-linejoin="round"/><rect x="9.6" y="14.2" width="4.8" height="5.3" rx="1" fill="' + G + '"/>',
+    gift: '<rect x="3.8" y="9.5" width="16.4" height="11" rx="2" fill="' + S + '" stroke="' + C + '" stroke-width="2.1"/><path d="M3 6.8h18v3H3Z" fill="' + G + '" stroke="' + C + '" stroke-width="1.4" stroke-linejoin="round"/><path d="M12 6.8v13.7" stroke="' + G + '" stroke-width="2.2"/><path d="M12 6.8C10.8 4 7.5 3.6 7.5 5.4c0 1.4 2.4 1.4 4.5 1.4Zm0 0c1.2-2.8 4.5-3.2 4.5-1.4 0 1.4-2.4 1.4-4.5 1.4Z" fill="none" stroke="' + G + '" stroke-width="2" stroke-linejoin="round"/>',
+    invite: '<circle cx="9.2" cy="8.5" r="3.4" fill="' + G + '" stroke="' + C + '" stroke-width="1.5"/><path d="M3.4 19.5a5.8 5.8 0 0 1 11.6 0" fill="' + S + '" stroke="' + C + '" stroke-width="2.1" stroke-linecap="round"/><path d="M17.8 9.2v5.6M15 12h5.6" stroke="' + P + '" stroke-width="2.3" stroke-linecap="round"/>'
   };
   function svg(name, cls) {
     var body = PATHS[name] || PATHS.star;

@@ -1,7 +1,8 @@
-# 🐱 스타캣 StarCat — Star Battle 두뇌 퍼즐 PWA 프로토타입 v0.5.0
+# 🐱 스타캣 StarCat — Star Battle 두뇌 퍼즐 PWA v0.6.0 RC
 
 > 별을 모아 고양이 별자리 12종을 완성하는 Star Battle(별 2개) 계열 논리 퍼즐.
 > 순수 정적 파일(HTML/CSS/JS/SVG/WOFF2) · 빌드 없음 · 오프라인 PWA.
+> 🚀 **v0.6.0 RC**: Google Play 출시 직전 완성본 — 별가루 경제 상향(일반 +12 / ★★★ +5 = +17 · 일일 +15/+5) · 선택형 보상형 광고 정식 연결(하트 +2 · 클리어 별가루 2배 · 강제 전면 0건) · 인앱 결제 UI+어댑터(`js/billing.js`, 출시 준비 중) · 친구 초대 UI+어댑터(`js/referral.js`, `?ref=` 자동 채움) · 스토어 출시 패키지(`.well-known/assetlinks.json` · `STORE_RELEASE.md` · `STORE_LISTING_KO.md`) · SVG 아이콘 31종 · `?v=0.6.0` · `sw` `starcat-v0.6.0`. 상세 `CHANGELOG_v0.6.0.md`.
 > ✨ v0.1.2: 스테이지 1 **인터랙티브 따라-누르기 튜토리얼** 추가.
 > ✨ v0.1.4: 홈 히어로 고양이 **아린이 살아 움직이는 스프라이트**로 — 평상시 idle 루프(별눈 깜빡임), **탭하면 손인사(waving) → 폴짝 점프(jumping) 1회 후 idle 복귀** + 작은 별가루 파티클.
 > ✨ v0.1.5: 스테이지 1 튜토리얼 시작 직전 **완성 예시 카드** — 스테이지 1 정답 배치를 그대로 미니 보드(★5·연한 ×·색깔 구역 경계)로 보여 주고, 큰 **`따라 해 보기 →`** 로 기존 발바닥 5스텝 튜토리얼 시작(작은 `건너뛰기` 링크로 일반 플레이).
@@ -46,7 +47,10 @@ python3 -m http.server 8080     # → http://localhost:8080
 | `data/manifest.json` · `data/puzzles.json` · `data/constellations.json` | 원격 데이터(`tools/export_data.py`가 로컬 번들에서 생성). manifest = `version` · `updatedAt` · `minAppVersion` |
 | `js/remote-data.js` | **v0.2.0 원격 데이터 로더** — 버전 단조 증가(`cmpVer > 0`)만 적용, `online` 이벤트 재확인, 게임 중 적용 보류(홈 복귀/다음 스테이지 진입 시 반영), 실패·오프라인 시 로컬 번들 폴백 |
 | `js/telemetry.js` | 초경량 지표·에러 훅(`v0.2.0`) — 외부 추적 SDK 없음. `localStorage` 로컬 링버퍼(최근 120이벤트·에러 30건) + 선택형 익명 카운터 엔드포인트(`CONFIG.endpoint` 빈 값이면 전송 0) |
-| `js/ads.js` | **v0.2.0 광고 어댑터 레이어** — `AdsAdapter`(`init`/`showRewarded`/`showInterstitial`) 인터페이스 분리, 기본 `MockAdsAdapter` 목업, 단일 교체 지점(`activeAdapter`) 명시. 기존 공개 API 시그니처 유지 |
+| `js/ads.js` | **v0.6.0 광고 어댑터 레이어** — `AdsAdapter` 인터페이스 분리, `AD_IDS` 1줄 교체 지점 + 단일 어댑터 교체 지점(`activeAdapter`) 명시, 선택형 보상형 광고(`heart`·`dust2x`) 정식 연결, 강제 전면 0건 |
+| `js/billing.js` | **v0.6.0 인앱 결제 어댑터** — Google Play Billing / Digital Goods API 교체형 어댑터(`StarCatBilling`), 3종 상품(`광고 제거`·`아린 스타터 팩`·`별가루 주머니`), 스텁 환경 가짜 결제 성공 차단 |
+| `js/referral.js` | **v0.6.0 친구 초대 어댑터** — 무작위 초대 코드(`STAR-XXXXXX`)·초대 링크(`?ref=`)·`CONFIG.verifyEndpoint` 1줄 연결 구조(미설정 시 클라이언트 임의 지급 차단) |
+| `.well-known/assetlinks.json` · `STORE_RELEASE.md` · `STORE_LISTING_KO.md` | **v0.6.0 스토어 출시 준비 패키지** — TWA Digital Asset Links 템플릿, Bubblewrap 빌드·실연동 체크리스트, 한국어 스토어 설명문 초안 |
 | `js/bgm.js` | **v0.5.0 Web Audio 4테마 BGM + SFX 엔진**(0KB) — 새벽별 오르골·초승달 자장가·은하수 차임·고양이 낮잠 패드, 32스텝+생성 변주, 2.5초 겹치는 등파워 크로스페이드, 테마별 게인 보정, 순간 덕킹, 수동 선택 우선, 숨김 탭 정지+리싱크, `bell`/`bellBreak` SFX |
 | `js/app.js` | 화면 전환·홈 1스크린 3탭·설정 모달·보드 SVG 렌더·단계별 가이드(1~3판)·2단계 힌트·보상 아이템 3종·주간 스트릭+동결권·일일 공유·Undo·승리·저장(`starcat.save.v1` 하위 호환)·Base64 백업/복원·확대 토글·SW 업데이트 배너 |
 | `manifest.json`, `sw.js`, `icons/`, `assets/` | PWA (standalone, 48/192/512/maskable 512 PNG · apple-touch 180 · v0.3.1 최종 아린 아이콘 5종, 오프라인 precache 31개(?v=0.3.2 URL) · `privacy.html` 포함 · `sw.js` VERSION `starcat-v0.3.2` · install `skipWaiting()`+`cache:'reload'` · `SKIP_WAITING` 핸들러) |
@@ -91,8 +95,8 @@ export LD_LIBRARY_PATH=/workspace/.chrome-libs/lib
 python3 tools/run_forge.py      # 24스테이지 생성 → js/puzzles.js (유일해·규칙·연결성 삼중 검증)
 python3 tools/export_data.py    # js/*.js → data/*.json + data/manifest.json (v0.1.6 원격 데이터)
 python3 icons/build_icons.py    # 아이콘 PNG 재생성
-python3 tests/run_v030_checks.py # v0.3.2 정적+퍼즐 검증 (node 있으면 유일해·guesses 실측)
-python3 tests/run_v020_checks.py # v0.2.0 정적 검증 (구버전 기준, v0.3.2에서는 버전 항목 FAIL 예상)
+python3 tests/run_v060_checks.py # v0.6.0 RC 정적+런타임+엔진 24판 유일해 종합 검증
+python3 tests/run_v050_checks.py # v0.5.0 정적+런타임 검증 (구버전 기준)
 python3 tests/run_tests.py      # 엔진 195 + UI/PWA 152 항목 + 스크린샷 캡처
 ```
 

@@ -1,11 +1,10 @@
 /* ═══════════════════════════════════════════════════════════════
-   스타캣 StarCat v0.5.0 — 행동심리 UX 전면 개편
-   - 홈 1스크린 미니멀 + 하단 고정 3탭(홈·별지도·도감) + 설정 모달
-   - 명도·가시성 대폭 상향 · 주간 유연 스트릭+동결권 · 일일 공유 카드
-   - 하트 밸런스 개편 (최대 9 · 60분/개 · 자정 초기화 폐지 · 하트 0 연습 동선)
-   - 1~3판 단계별 가이드(점진 페이딩) + 4판~ 2단계 힌트(이유 먼저)
-   - 보상 아이템 3종 (달빛 돋보기 · 아린의 방울[노미스 보호] · 별의 나침반)
-   - BGM 4테마 등파워 크로스페이드 + 변주 (js/bgm.js 연동)
+   스타캣 StarCat v0.6.0 RC — Google Play 출시 직전 완성본
+   - 별가루 경제 밸런스 상향 (일반 +12 / ★★★ +5 = +17 · 일일 첫 +15 / 재도전 +5)
+   - 선택형 보상형 광고 정식 연결 (하트 +2 · 클리어 별가루 2배 · 강제 전면 0건)
+   - 인앱 결제 UI + 어댑터 (js/billing.js · 출시 준비 중 · 가짜 성공 금지)
+   - 친구 초대 UI + 어댑터 (js/referral.js · ?ref= 자동 채움 · 임의 지급 금지)
+   - v0.5.0 핵심 기능·starcat.save.v1 하위 호환 전부 보존
    ═══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
@@ -14,19 +13,23 @@
   var PUZZLES = window.STARCAT_PUZZLES;
   var Cats = window.StarCatCats;
   var Ads = window.StarCatAds;
+  var Billing = window.StarCatBilling;
+  var Referral = window.StarCatReferral;
   var Telemetry = window.StarCatTelemetry;
   var Remote = window.StarCatRemote;
   var Icons = window.StarCatIcons;
   var AudioEng = window.StarCatAudio;
   function ico(name, cls) { return Icons ? Icons.svg(name, cls) : ''; }
-  var APP_VERSION = '0.5.0';
+  var APP_VERSION = '0.6.0';
 
-  /* ═══════════ v0.5.0 밸런스 상수 ═══════════
+  /* ═══════════ v0.6.0 밸런스 상수 ═══════════
    * 하트: 최대 9 · 오답/충돌 -1 · 1~5판 및 일일 퍼즐 면제 · 60분마다 +1 · 자정 초기화 폐지
+   * 별가루 보상: 일반 클리어 +12 (★★★ 보너스 +5 = 최대 +17) · 일일 퍼즐 첫 클리어 +15 / 재도전 +5
    * 별가루 교환소 5종: 힌트권 20 · 하트 가득 회복 30 · 달빛 돋보기 40 · 아린의 방울 40 · 별의 나침반 60
    * 보물상자 3의 배수 순환: 3→compass, 6→magnifier, 9→shield ... */
   var BALANCE = {
     hearts: { max: 9, exemptThroughStage: 5, recoverMinutes: 60, adReward: 2, midnightReset: false },
+    dustReward: { clear: 12, threeStarBonus: 5, dailyFirst: 15, dailyRetry: 5 },
     dustShop: { hintTicketCost: 20, heartRefillCost: 30, magnifierCost: 40, shieldCost: 40, compassCost: 60 },
     items: { maxStack: 99, chestCycle: ['compass', 'magnifier', 'shield'], noMissCycle: ['magnifier', 'shield', 'compass'], noMissNeed: 3, compassMinCells: 3 },
     coach: { minMs: 3500, idleHintMs: 60000, maxAutoHints: 2, cooldownsMs: [30000, 90000] },
@@ -109,6 +112,8 @@
       stats: { plays: 0, hints: 0, noMissStreak: 0, noMissBonuses: 0 },
       inventory: { magnifier: 0, shield: 0, compass: 0 },
       itemTipsSeen: { magnifier: false, shield: false, compass: false },
+      purchases: { noAds: false, starterPack: false },
+      referral: { code: '', enteredCode: '' },
       tutorialDone: false,
       petTapped: false
     };
@@ -192,6 +197,10 @@
     var nmStreak = typeof statsIn.noMissStreak === 'number' && isFinite(statsIn.noMissStreak) ? Math.floor(statsIn.noMissStreak) : 0;
     if (nmStreak < 0 || nmStreak >= BALANCE.items.noMissNeed) nmStreak = 0;
     var tipsIn = isPlainObj(s.itemTipsSeen) ? s.itemTipsSeen : {};
+    var purchasesIn = isPlainObj(s.purchases) ? s.purchases : {};
+    var refIn = isPlainObj(s.referral) ? s.referral : {};
+    var refCode = typeof refIn.code === 'string' ? refIn.code.trim().toUpperCase().slice(0, 16) : '';
+    var refEntered = typeof refIn.enteredCode === 'string' ? refIn.enteredCode.trim().toUpperCase().slice(0, 16) : '';
 
     return {
       v: 1,
@@ -232,6 +241,14 @@
         magnifier: !!tipsIn.magnifier,
         shield: !!tipsIn.shield,
         compass: !!tipsIn.compass
+      },
+      purchases: {
+        noAds: purchasesIn.noAds === true,
+        starterPack: purchasesIn.starterPack === true
+      },
+      referral: {
+        code: refCode,
+        enteredCode: refEntered
       },
       tutorialDone: !!s.tutorialDone,
       petTapped: !!s.petTapped
@@ -522,8 +539,38 @@
     }
   ];
 
+  function isNoAdsOwned() {
+    // 실 Google Play Billing 결제 완료 콜백에서만 true가 된다.
+    // 이번 RC 빌드(StubBillingAdapter)에서는 어떤 UI 경로로도 true가 되지 않는다.
+    return !!(save && save.purchases && save.purchases.noAds === true);
+  }
+
+  function applyVerifiedPurchase(productId) {
+    // [실연동 전용] Billing.isLive() === true 인 실결제 어댑터의 검증 완료 콜백에서만 호출된다.
+    // 웹/테스트 빌드(StubBillingAdapter)에서는 절대 도달하지 않는다.
+    if (!Billing || !Billing.isLive()) return false;
+    if (productId === 'no_ads') {
+      save.purchases.noAds = true;
+    } else if (productId === 'starter_pack') {
+      if (save.purchases.starterPack) return false;
+      save.purchases.starterPack = true;
+      save.starDust += 300;
+      grantItem('magnifier', 2);
+      grantItem('shield', 2);
+      grantItem('compass', 2);
+    } else if (productId === 'dust_pouch') {
+      save.starDust += 150;
+    } else {
+      return false;
+    }
+    persist(); renderHearts(); renderItemBar();
+    if ($('screen-home').classList.contains('active')) renderHome();
+    return true;
+  }
+
   function openShopModal(msg, msgKind, highlightId) {
     syncHearts();
+    var storeProducts = (Billing && Billing.PRODUCTS) ? Billing.PRODUCTS : [];
     var html = '<h2>' + ico('sparkle') + ' 별가루 교환</h2>' +
       '<div class="shop-wallet">' +
       '<span>' + ico('sparkle') + ' 별가루 ' + save.starDust + '</span>' +
@@ -541,15 +588,81 @@
         '<div class="si-body"><div class="si-name">' + item.name + '</div><div class="si-desc">' + item.desc() + '</div></div>' +
         '<button type="button" class="btn primary si-buy" data-shop="' + item.id + '">' + ico('sparkle') + ' ' + item.cost() + '</button></div>';
     });
-    html += '</div>' +
-      (msg ? '<p class="shop-msg ' + (msgKind || 'ok') + '" role="status"></p>' : '') +
+    html += '</div>';
+
+    if (storeProducts.length) {
+      html += '<div class="store-sec">' +
+        '<div class="store-head"><h3>' + ico('store') + ' 스토어 상품</h3><span class="store-badge">Google Play 출시 예정</span></div>' +
+        '<p class="store-sub">실제 판매 가격과 결제는 Google Play 스토어 출시 후 연동되어 표시돼요.</p>' +
+        '<div class="shop-list">';
+      storeProducts.forEach(function (sp) {
+        var owned = (sp.id === 'no_ads' && save.purchases.noAds) || (sp.id === 'starter_pack' && save.purchases.starterPack);
+        var btnLabel = owned ? '적용 중' : sp.priceText;
+        html += '<div class="shop-item store-item"><span class="si-icon">' + ico(sp.icon || 'store') + '</span>' +
+          '<div class="si-body"><div class="si-name">' + sp.name + '</div><div class="si-desc">' + sp.desc + '</div></div>' +
+          '<button type="button" class="btn ghost si-buy store-buy" data-store="' + sp.id + '"' + (owned ? ' disabled' : '') + '>' + ico('store') + ' ' + btnLabel + '</button></div>';
+      });
+      html += '</div>' +
+        '<div class="store-foot">' +
+        '<button type="button" class="btn ghost store-foot-btn" id="btn-store-restore">' + ico('save') + ' 구매 복원</button>' +
+        '<button type="button" class="btn ghost store-foot-btn" id="btn-shop-referral">' + ico('invite') + ' 친구 초대</button>' +
+        '</div></div>';
+    }
+
+    html += '<p class="shop-msg ' + (msgKind || 'ok') + (msg ? '' : ' hidden') + '" id="shop-msg" role="status" aria-live="polite"></p>' +
       '<div class="modal-actions"><button type="button" class="btn ghost" id="shop-close">닫기</button></div>';
     openModal(html, true);
-    if (msg) { var m = $('modal-root').querySelector('.shop-msg'); if (m) m.textContent = msg; }
+    var msgEl = $('shop-msg');
+    if (msg && msgEl) msgEl.textContent = msg;
+    function showShopStatus(text, kind) {
+      if (!msgEl) return;
+      msgEl.textContent = text;
+      msgEl.className = 'shop-msg ' + (kind || 'ok');
+    }
     $('shop-close').addEventListener('click', closeModal);
     Array.prototype.forEach.call($('modal-root').querySelectorAll('[data-shop]'), function (btn) {
       btn.addEventListener('click', function () { buyShopItem(btn.getAttribute('data-shop')); });
     });
+    Array.prototype.forEach.call($('modal-root').querySelectorAll('[data-store]'), function (btn) {
+      btn.addEventListener('click', function () {
+        if (!Billing) return;
+        var pid = btn.getAttribute('data-store');
+        btn.disabled = true;
+        sfx('tap');
+        track('store_product_tap', { productId: pid });
+        Billing.purchase(pid).then(function (res) {
+          btn.disabled = false;
+          if (res && res.ok === true && res.verified === true && Billing.isLive()) {
+            // 실연동 경로 (이번 RC 빌드에서는 도달 불가)
+            applyVerifiedPurchase(pid);
+            sfx('star');
+            openShopModal('구매가 완료되었어요!', 'ok');
+            return;
+          }
+          showShopStatus((res && res.message) || '출시 준비 중이에요. Google Play 출시 후 구매할 수 있어요.', 'info');
+        }).catch(function () {
+          btn.disabled = false;
+          showShopStatus('스토어에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.', 'err');
+        });
+      });
+    });
+    var restoreBtn = $('btn-store-restore');
+    if (restoreBtn) {
+      restoreBtn.addEventListener('click', function () {
+        if (!Billing) return;
+        restoreBtn.disabled = true;
+        sfx('tap');
+        Billing.restore().then(function (res) {
+          restoreBtn.disabled = false;
+          showShopStatus((res && res.message) || '구매 복원은 Google Play 출시 후 활성화돼요.', 'info');
+        }).catch(function () {
+          restoreBtn.disabled = false;
+          showShopStatus('구매 복원에 실패했어요.', 'err');
+        });
+      });
+    }
+    var refBtn = $('btn-shop-referral');
+    if (refBtn) refBtn.addEventListener('click', function () { sfx('tap'); openReferralModal(); });
   }
   function buyShopItem(id) {
     var item = null;
@@ -572,19 +685,71 @@
 
   function openHeartRecoveryModal(reason, pose) {
     syncHearts();
-    var heartArin = pose === 'pout' ? './assets/arin/arin_pout.png?v=0.5.0' : './assets/arin/arin_sleep.png?v=0.5.0';
+    var heartArin = pose === 'pout' ? './assets/arin/arin_pout.png?v=' + APP_VERSION : './assets/arin/arin_sleep.png?v=' + APP_VERSION;
+    var isFull = save.hearts.count >= BALANCE.hearts.max;
+    var noAds = isNoAdsOwned();
+    var adRewardAmt = BALANCE.hearts.adReward;
+    var adBtnLabel = isFull
+      ? (noAds ? '광고 제거 적용 중 · 하트 가득' : '광고 보고 하트 +' + adRewardAmt + ' (이미 가득)')
+      : (noAds ? '광고 제거 적용 중 · 하트 +' + adRewardAmt + ' 받기' : '광고 보고 하트 +' + adRewardAmt);
     var html = '<div class="modal-head"><img class="modal-arin" src="' + heartArin + '" alt="" aria-hidden="true"><h2>' + ico('heartOff') + ' 하트 회복</h2></div>' +
       '<div class="shop-wallet"><span>' + ico('heart') + ' 하트 ' + save.hearts.count + '/' + BALANCE.hearts.max + '</span><span>' + ico('sparkle') + ' 별가루 ' + save.starDust + '</span></div>' +
       '<p style="margin-top:8px" id="heart-reason"></p>' +
       '<p>하트는 <b>' + BALANCE.hearts.recoverMinutes + '분마다 1개씩</b> 자동으로 회복돼요.' +
-      (save.hearts.count < BALANCE.hearts.max ? ' 다음 하트까지 약 <b>' + nextHeartInMin() + '분</b> 남았어요.' : '') + '</p>' +
-      '<div class="modal-actions" style="flex-direction:column">' +
+      (!isFull ? ' 다음 하트까지 약 <b>' + nextHeartInMin() + '분</b> 남았어요.' : ' 이미 하트가 가득해요.') + '</p>' +
+      '<div class="modal-actions modal-actions-col">' +
+      '<button type="button" class="btn ad-reward-btn" id="heart-ad"' + (isFull ? ' disabled' : '') + '>' + ico(noAds ? 'heart' : 'play') + ' <span id="heart-ad-label">' + adBtnLabel + '</span></button>' +
       '<button type="button" class="btn primary" id="heart-dust">' + ico('sparkle') + ' 별가루 ' + BALANCE.dustShop.heartRefillCost + '개로 가득 회복</button>' +
       '<button type="button" class="btn ghost" id="heart-practice">' + ico('moon') + ' 하트 면제 1~' + BALANCE.hearts.exemptThroughStage + '판 연습하기</button>' +
       '<button type="button" class="btn ghost" id="heart-daily">' + ico('calendar') + ' 오늘의 퍼즐 풀기 (하트 면제)</button>' +
       '<button type="button" class="btn ghost" id="heart-close">닫기</button></div>';
     openModal(html, true);
     $('heart-reason').textContent = reason || '';
+    var heartAdBusy = false;
+    var heartAdBtn = $('heart-ad');
+    if (heartAdBtn) {
+      heartAdBtn.addEventListener('click', function () {
+        if (heartAdBusy || heartAdBtn.disabled) return;
+        syncHearts();
+        if (save.hearts.count >= BALANCE.hearts.max) {
+          openHeartRecoveryModal('하트가 이미 가득해요.', pose);
+          return;
+        }
+        // 광고 제거 구매 완료 상태: 광고 없이 즉시 보상 지급 (이번 RC 빌드에서는 도달 불가 경로)
+        if (isNoAdsOwned()) {
+          var addedNoAd = grantHearts(adRewardAmt, 'no_ads_reward');
+          if ($('screen-home').classList.contains('active')) renderHome();
+          sfx('star');
+          openHeartRecoveryModal('광고 제거 혜택으로 하트 +' + addedNoAd + '을 받았어요!', 'sleep');
+          return;
+        }
+        if (!Ads) return;
+        heartAdBusy = true;
+        heartAdBtn.disabled = true;
+        var lbl = $('heart-ad-label');
+        if (lbl) lbl.textContent = '광고 불러오는 중…';
+        Ads.showRewarded('heart').then(function (res) {
+          heartAdBusy = false;
+          if (res && res.completed) {
+            var added = grantHearts(adRewardAmt, 'ad');
+            if ($('screen-home').classList.contains('active')) renderHome();
+            sfx('star');
+            track('ad_reward_heart', { added: added, left: save.hearts.count });
+            note('광고 보상으로 하트 +' + added + '을 받았어요!');
+            openHeartRecoveryModal('하트 +' + added + '이 회복되었어요! (현재 ' + save.hearts.count + '/' + BALANCE.hearts.max + ')', 'sleep');
+          } else {
+            heartAdBtn.disabled = false;
+            if (lbl) lbl.textContent = adBtnLabel;
+            note('광고를 끝까지 보지 않아 하트가 지급되지 않았어요.');
+          }
+        }).catch(function () {
+          heartAdBusy = false;
+          heartAdBtn.disabled = false;
+          if (lbl) lbl.textContent = adBtnLabel;
+          note('광고를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
+        });
+      });
+    }
     $('heart-dust').addEventListener('click', function () { buyShopItem('heart-refill'); });
     $('heart-practice').addEventListener('click', function () { closeModal(); ui.view = 'map'; showScreen('home'); });
     $('heart-daily').addEventListener('click', function () { closeModal(); openDailyPuzzle(); });
@@ -654,6 +819,7 @@
       '</div></div>' +
       '<div class="settings-sec"><h3>데이터</h3><div class="settings-btn-row">' +
       '<button type="button" class="btn ghost block" id="btn-backup">' + ico('save') + ' 데이터 백업 · 복원</button>' +
+      '<button type="button" class="btn ghost block" id="btn-referral-settings">' + ico('invite') + ' 친구 초대</button>' +
       '</div></div>' +
       '<div class="settings-sec"><h3>안내</h3><div class="settings-btn-row">' +
       '<button type="button" class="btn ghost block" id="btn-rules-settings">' + ico('star') + ' 규칙 보기</button>' +
@@ -683,8 +849,108 @@
       openSettingsModal();
     });
     $('btn-backup').addEventListener('click', function () { sfx('tap'); openBackupModal(); });
+    var refSettingsBtn = $('btn-referral-settings');
+    if (refSettingsBtn) refSettingsBtn.addEventListener('click', function () { sfx('tap'); openReferralModal(); });
     $('btn-rules-settings').addEventListener('click', function () { sfx('tap'); openRulesModal(); });
     $('settings-close').addEventListener('click', closeModal);
+  }
+
+  // ───────────────────────────── 친구 초대 모달 (js/referral.js) ─────────────────────────────
+  var pendingRefCode = '';
+  function ensureMyReferralCode() {
+    if (!save.referral) save.referral = { code: '', enteredCode: '' };
+    if (!save.referral.code || (Referral && !Referral.isValidCode(save.referral.code))) {
+      save.referral.code = Referral ? Referral.generateCode() : ('STAR-' + Math.random().toString(36).slice(2, 8).toUpperCase());
+      persist();
+    }
+    return save.referral.code;
+  }
+
+  function openReferralModal() {
+    var myCode = ensureMyReferralCode();
+    var configured = !!(Referral && Referral.isConfigured());
+    var inviteUrl = Referral ? Referral.buildInviteUrl(myCode) : ('?ref=' + encodeURIComponent(myCode));
+    var prefill = pendingRefCode || (save.referral && save.referral.enteredCode) || '';
+    var html = '<h2>' + ico('invite') + ' 친구 초대</h2>' +
+      (!configured
+        ? '<p class="ref-notice" role="note">' + ico('sparkle') + ' 친구 초대 보상은 <b>스토어 출시 후 자동 활성화</b>돼요. 지금은 내 초대 코드를 공유하거나 친구 코드를 미리 기록해 둘 수 있어요.</p>'
+        : '<p>친구에게 내 초대 코드를 공유하고, 친구가 준 코드를 입력해 보세요.</p>') +
+      '<div class="ref-sec"><h3>내 초대 코드</h3>' +
+      '<div class="ref-code-box"><span class="ref-code-val" id="ref-my-code">' + myCode + '</span>' +
+      '<button type="button" class="btn ghost ref-copy-btn" id="btn-ref-copy">' + ico('save') + ' 코드 복사</button></div>' +
+      '<button type="button" class="btn primary block ref-share-btn" id="btn-ref-share">' + ico('share') + ' 초대 링크 공유하기</button>' +
+      '<p class="ref-hint">초대 링크에는 개인정보가 포함되지 않아요.</p></div>' +
+      '<div class="ref-sec"><h3>친구 코드 입력</h3>' +
+      '<label class="ref-label" for="ref-input">친구에게 받은 코드 (예: STAR-AB23CD)</label>' +
+      '<div class="ref-input-row">' +
+      '<input type="text" id="ref-input" class="ref-input" maxlength="16" autocomplete="off" autocapitalize="characters" placeholder="STAR-XXXXXX" aria-label="친구 초대 코드">' +
+      '<button type="button" class="btn primary ref-submit-btn" id="ref-submit">확인</button>' +
+      '</div>' +
+      '<p class="backup-msg" id="ref-msg" role="status" aria-live="polite"></p></div>' +
+      '<div class="modal-actions"><button type="button" class="btn ghost" id="ref-close">닫기</button></div>';
+    openModal(html, true);
+
+    var inputEl = $('ref-input');
+    var msgEl = $('ref-msg');
+    if (inputEl) inputEl.value = prefill;
+    if (pendingRefCode && msgEl) {
+      msgEl.className = 'backup-msg ok';
+      msgEl.textContent = '초대 링크에서 친구 코드(' + pendingRefCode + ')를 자동으로 채워 두었어요.';
+    }
+
+    $('btn-ref-copy').addEventListener('click', function () {
+      sfx('tap');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(myCode).then(function () { note('내 초대 코드를 복사했어요!'); }).catch(function () { fallbackCopy(myCode, '내 초대 코드를 복사했어요!'); });
+      } else {
+        fallbackCopy(myCode, '내 초대 코드를 복사했어요!');
+      }
+    });
+    $('btn-ref-share').addEventListener('click', function () {
+      sfx('tap');
+      var shareText = '스타캣 별자리 퍼즐 같이 풀어요! 초대 코드: ' + myCode + '\n' + inviteUrl;
+      track('referral_share', { configured: configured });
+      if (navigator.share) {
+        navigator.share({ title: '스타캣 친구 초대', text: shareText, url: inviteUrl }).catch(function () {});
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(inviteUrl).then(function () { note('초대 링크를 복사했어요!'); }).catch(function () { fallbackCopy(inviteUrl, '초대 링크를 복사했어요!'); });
+      } else {
+        fallbackCopy(inviteUrl, '초대 링크를 복사했어요!');
+      }
+    });
+    var submitBtn = $('ref-submit');
+    submitBtn.addEventListener('click', function () {
+      if (!Referral || submitBtn.disabled) return;
+      submitBtn.disabled = true;
+      sfx('tap');
+      var rawVal = inputEl ? inputEl.value : '';
+      Referral.submitCode(myCode, rawVal).then(function (res) {
+        submitBtn.disabled = false;
+        if (!msgEl) return;
+        if (res && res.status === 'pending_launch') {
+          save.referral.enteredCode = res.code || '';
+          pendingRefCode = '';
+          persist();
+          msgEl.className = 'backup-msg ok';
+          msgEl.textContent = res.message;
+          track('referral_code_saved', { status: 'pending_launch' });
+        } else if (res && res.ok) {
+          save.referral.enteredCode = res.code || '';
+          pendingRefCode = '';
+          persist();
+          msgEl.className = 'backup-msg ok';
+          msgEl.textContent = res.message;
+          track('referral_code_verified', { status: res.status });
+        } else {
+          msgEl.className = 'backup-msg err';
+          msgEl.textContent = (res && res.message) || '초대 코드를 확인하지 못했어요.';
+        }
+      }).catch(function () {
+        submitBtn.disabled = false;
+        if (msgEl) { msgEl.className = 'backup-msg err'; msgEl.textContent = '초대 코드를 확인하지 못했어요.'; }
+      });
+    });
+    $('ref-close').addEventListener('click', closeModal);
   }
 
   // ───────────────────────────── 홈 히어로 아린 스프라이트 (보존) ─────────────────────────────
@@ -2137,14 +2403,14 @@
         hints: prevDaily ? Math.min(prevDaily.hints || 99, game.hintUsed) : game.hintUsed,
         seed: p.seed || 0
       };
-      var dustGain = firstToday ? 5 : 2;
+      var dustGain = firstToday ? BALANCE.dustReward.dailyFirst : BALANCE.dustReward.dailyRetry;
       save.starDust += dustGain;
       touchStreak();
       persist();
-      track('daily_clear', { date: p.date, rating: rating, hints: game.hintUsed, timeSec: game.elapsed });
+      track('daily_clear', { date: p.date, rating: rating, hints: game.hintUsed, timeSec: game.elapsed, dustGain: dustGain });
       sfx('win'); haptic(30);
       refreshGame();
-      openWinModal({ newCat: -1, upgradeCat: -1, rating: rating, isDaily: true, dustGain: dustGain, dailyCat: (p.seed || 0) % Cats.list.length, itemRewards: [] });
+      openWinModal({ newCat: -1, upgradeCat: -1, rating: rating, isDaily: true, dustGain: dustGain, threeStarBonus: 0, dailyCat: (p.seed || 0) % Cats.list.length, itemRewards: [] });
       return;
     }
 
@@ -2156,7 +2422,9 @@
       hints: prev ? Math.min(prev.hints || 99, game.hintUsed) : game.hintUsed,
       at: dateStr(new Date())
     };
-    save.starDust += 5;
+    var threeStarBonus = (rating === 3) ? BALANCE.dustReward.threeStarBonus : 0;
+    var dustGain = BALANCE.dustReward.clear + threeStarBonus;
+    save.starDust += dustGain;
     touchStreak();
     var wasTut = !!(game.tut && game.tut.active);
     if (wasTut) { save.tutorialDone = true; game.tut = null; game.xAnimCells = []; }
@@ -2193,7 +2461,7 @@
       }
     }
 
-    var reward = { newCat: -1, upgradeCat: -1, rating: rating, itemRewards: itemRewards };
+    var reward = { newCat: -1, upgradeCat: -1, rating: rating, dustGain: dustGain, threeStarBonus: threeStarBonus, itemRewards: itemRewards };
     if (p.no <= 12) {
       var ci = p.no - 1;
       if (!(save.twinkle[ci] >= 1)) {
@@ -2292,8 +2560,18 @@
     html += '<div class="win-rate" aria-label="별점 ' + reward.rating + '점">' + ratingHtml(reward.rating) + '</div>';
     var mm = Math.floor(game.elapsed / 60), ss = game.elapsed % 60;
     var timeStr = (mm > 0 ? mm + '분 ' : '') + ss + '초';
-    var dustAmt = reward.dustGain || 5;
-    html += '<div class="win-rewards"><span>' + ico('sparkle') + ' 별가루 +' + dustAmt + '</span><span>시간 ' + timeStr + '</span><span>' + ico('flame') + ' 이번 주 ' + save.streak.weekDays.length + '/5일</span></div>';
+    var dustAmt = (typeof reward.dustGain === 'number') ? reward.dustGain : BALANCE.dustReward.clear;
+    var bonusTxt = (reward.threeStarBonus > 0) ? ' (★★★ 보너스 +' + reward.threeStarBonus + ')' : '';
+    html += '<div class="win-rewards"><span id="win-dust-val">' + ico('sparkle') + ' 별가루 +' + dustAmt + bonusTxt + '</span><span>시간 ' + timeStr + '</span><span>' + ico('flame') + ' 이번 주 ' + save.streak.weekDays.length + '/5일</span></div>';
+
+    // 선택형 보상형 광고: 별가루 2배 (일반 스테이지·일일 퍼즐 공통, 1회 한정)
+    var noAds = isNoAdsOwned();
+    var ad2xLabel = noAds
+      ? '광고 제거 적용 중 · 별가루 2배 받기 (+' + dustAmt + ')'
+      : '광고 보고 별가루 2배 (+' + dustAmt + ')';
+    html += '<div class="win-ad-row">' +
+      '<button type="button" class="btn ad-reward-btn block" id="win-ad-2x">' + ico(noAds ? 'sparkle' : 'play') + ' <span id="win-ad-2x-label">' + ad2xLabel + '</span></button>' +
+      '</div>';
 
     // 보상 아이템 획득 줄 (튜토리얼 선물 · 보물상자 · 3연속 노미스 보너스)
     if (reward.itemRewards && reward.itemRewards.length) {
@@ -2327,6 +2605,54 @@
     openModal(html, false);
     if (animCat) enhanceConstellationDraw($('modal-root'), animCat);
 
+    var winAdBtn = $('win-ad-2x');
+    if (winAdBtn) {
+      var winAdBusy = false, winAdClaimed = false;
+      function applyDust2x(source) {
+        winAdClaimed = true;
+        save.starDust += dustAmt;
+        persist();
+        var hudDust = $('hud-dust-val');
+        if (hudDust) hudDust.textContent = save.starDust;
+        var dustSpan = $('win-dust-val');
+        if (dustSpan) dustSpan.innerHTML = ico('sparkle') + ' 별가루 +' + (dustAmt * 2) + ' (2배 완료)';
+        winAdBtn.disabled = true;
+        var lbl = $('win-ad-2x-label');
+        if (lbl) lbl.textContent = '별가루 2배 수령 완료 (+' + dustAmt + ')';
+        sfx('star');
+        track('ad_reward_dust2x', { extra: dustAmt, total: dustAmt * 2, daily: !!reward.isDaily, source: source });
+        note('별가루 +' + dustAmt + '을 추가로 받았어요!');
+      }
+      winAdBtn.addEventListener('click', function () {
+        if (winAdBusy || winAdClaimed || winAdBtn.disabled) return;
+        // 광고 제거 구매 완료 상태: 광고 없이 즉시 2배 지급 (이번 RC 빌드에서는 도달 불가 경로)
+        if (isNoAdsOwned()) {
+          applyDust2x('no_ads');
+          return;
+        }
+        if (!Ads) return;
+        winAdBusy = true;
+        winAdBtn.disabled = true;
+        var lbl = $('win-ad-2x-label');
+        if (lbl) lbl.textContent = '광고 불러오는 중…';
+        Ads.showRewarded('dust2x').then(function (res) {
+          winAdBusy = false;
+          if (res && res.completed) {
+            applyDust2x('ad');
+          } else {
+            winAdBtn.disabled = false;
+            if (lbl) lbl.textContent = ad2xLabel;
+            note('광고를 끝까지 보지 않아 추가 별가루가 지급되지 않았어요.');
+          }
+        }).catch(function () {
+          winAdBusy = false;
+          winAdBtn.disabled = false;
+          if (lbl) lbl.textContent = ad2xLabel;
+          note('광고를 불러오지 못했어요. 다시 시도해 주세요.');
+        });
+      });
+    }
+
     var shareBtn = $('btn-daily-share');
     if (shareBtn) {
       shareBtn.addEventListener('click', function () {
@@ -2346,14 +2672,14 @@
     if (nb) nb.addEventListener('click', function () { closeModal(); openStage(nextIdx); });
   }
 
-  function fallbackCopy(text) {
+  function fallbackCopy(text, okMsg) {
     try {
       var ta = document.createElement('textarea');
       ta.value = text; ta.style.cssText = 'position:fixed;opacity:0';
       document.body.appendChild(ta); ta.select(); document.execCommand('copy');
       document.body.removeChild(ta);
-      note('공유 문구를 복사했어요!');
-    } catch (e) { note('공유 문구를 복사하지 못했어요.'); }
+      note(okMsg || '공유 문구를 복사했어요!');
+    } catch (e) { note('복사하지 못했어요.'); }
   }
 
   function ruleSvg(kind) {
@@ -2556,6 +2882,12 @@
   $('btn-tut-skip').addEventListener('click', skipTutorial);
   $('hero-pet').addEventListener('click', petTap);
 
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && modalDismissable && $('modal-root') && !$('modal-root').classList.contains('hidden')) {
+      closeModal();
+    }
+  });
+
   window.addEventListener('popstate', function () {
     if (game && $('screen-game').classList.contains('active')) { closeModal(); showScreen('home'); }
   });
@@ -2607,6 +2939,11 @@
     });
   }
   Array.prototype.forEach.call(document.querySelectorAll('[data-ico]'), function (el) { el.innerHTML = ico(el.getAttribute('data-ico')); });
+  ensureMyReferralCode();
+  if (Referral) {
+    var incomingRef = Referral.readRefFromSearch();
+    if (incomingRef && incomingRef !== save.referral.code) pendingRefCode = incomingRef;
+  }
   syncWeeklyStreak();
   syncHearts();
   setInterval(function () {
@@ -2649,6 +2986,10 @@
     shopItems: SHOP_ITEMS,
     openShop: function () { openShopModal(); },
     openHeartRecovery: function (r) { openHeartRecoveryModal(r); },
+    openReferral: function () { openReferralModal(); },
+    applyVerifiedPurchase: applyVerifiedPurchase,
+    billing: Billing,
+    referral: Referral,
     syncHearts: syncHearts,
     useItem: useItem,
     pickGuideRegion: pickGuideRegion,

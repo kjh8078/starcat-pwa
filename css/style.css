@@ -1,9 +1,9 @@
 /* ══════════════════════════════════════════════════════════════
-   스타캣 StarCat v0.5.0 — 밝아진 파스텔 밤하늘 테마 · 고시인성 · 1스크린 홈
+   스타캣 StarCat v0.6.0 — 밝아진 파스텔 밤하늘 테마 · 고시인성 · 1스크린 홈
    ══════════════════════════════════════════════════════════════ */
 @font-face {
   font-family: "StarCat Hand";
-  src: url("../fonts/starcat-hand.woff2?v=0.5.0") format("woff2");
+  src: url("../fonts/starcat-hand.woff2?v=0.6.0") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -49,6 +49,10 @@ body {
   -webkit-user-select: none;
 }
 button { font-family: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+  outline: 2.5px solid var(--gold);
+  outline-offset: 2px;
+}
 .hidden { display: none !important; }
 
 .app {
@@ -252,7 +256,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .hero-pet:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
 .hero-pet-sprite {
   display: block; width: 100%; height: 100%;
-  background-image: url("../assets/arin_sheet.webp?v=0.5.0");
+  background-image: url("../assets/arin_sheet.webp?v=0.6.0");
   background-repeat: no-repeat;
   background-size: 600% 300%;
   background-position: 0% 0%;
@@ -946,7 +950,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .shop-item .si-body { flex: 1; min-width: 0; }
 .shop-item .si-name { font-size: 14.5px; font-weight: 800; color: var(--text); }
 .shop-item .si-desc { font-size: 12px; color: var(--muted); line-height: 1.45; margin-top: 2px; word-break: keep-all; }
-.shop-item .si-buy { flex: 0 0 auto; padding: 9px 12px; font-size: 13px; border-radius: 13px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+.shop-item .si-buy { flex: 0 0 auto; min-height: 40px; padding: 9px 12px; font-size: 13px; border-radius: 13px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
 .shop-wallet { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
 .shop-wallet span {
   display: inline-flex; align-items: center; gap: 4px;
@@ -955,7 +959,95 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 }
 .shop-msg { margin: 10px 0 0 !important; font-size: 12.5px !important; font-weight: 700; }
 .shop-msg.ok { color: var(--mint) !important; }
+.shop-msg.info { color: var(--gold) !important; }
 .shop-msg.err { color: var(--danger) !important; }
+
+/* v0.6.0 보상형 광고 버튼 · 스토어 상품 · 친구 초대 모달 (Floor: 대비≥4.5:1 · 타깃≥40px · 390px 무스크롤) */
+.modal-actions-col { flex-direction: column; }
+.win-ad-row { margin: 8px 0 4px; }
+.ad-reward-btn {
+  min-height: 44px; padding: 10px 14px; border-radius: 15px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  font-size: 13.5px; font-weight: 800; color: var(--text);
+  background: linear-gradient(135deg, rgba(64, 134, 128, .55), rgba(74, 62, 168, .85));
+  border: 1.5px solid rgba(168, 244, 222, .68);
+  box-shadow: 0 6px 16px rgba(10, 8, 34, .32);
+}
+.ad-reward-btn:disabled {
+  opacity: 1; cursor: not-allowed;
+  background: rgba(34, 28, 84, .88); border-color: var(--line-strong); color: var(--muted);
+  box-shadow: none;
+}
+.ad-reward-btn .sc-icon { width: 20px; height: 20px; }
+
+.store-sec {
+  margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-strong);
+}
+.store-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+}
+.store-head h3 {
+  margin: 0; font-size: 15px; font-weight: 800; color: var(--gold);
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.store-badge {
+  font-size: 11px; font-weight: 800; padding: 4px 9px; border-radius: 999px;
+  background: rgba(255, 226, 122, .2); border: 1px solid rgba(255, 226, 122, .55); color: var(--gold);
+}
+.store-sub { margin: 5px 0 0 !important; font-size: 12px !important; color: var(--muted) !important; }
+.store-item { flex-wrap: wrap; }
+.store-buy {
+  min-height: 40px; padding: 8px 12px; font-size: 12.5px; font-weight: 800;
+  color: var(--text); background: rgba(52, 42, 118, .92); border: 1.5px solid var(--line-strong);
+}
+.store-buy:disabled { opacity: 1; color: var(--mint); border-color: rgba(168, 244, 222, .55); }
+.store-foot { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.store-foot-btn {
+  flex: 1 1 130px; min-height: 42px; padding: 9px 10px; font-size: 13px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+}
+
+.ref-notice {
+  margin: 6px 0 10px !important; padding: 10px 12px; border-radius: 14px;
+  background: rgba(255, 226, 122, .14); border: 1px solid rgba(255, 226, 122, .52);
+  color: var(--text) !important; font-size: 12.5px !important; line-height: 1.5;
+}
+.ref-notice b { color: var(--gold); }
+.ref-sec {
+  margin-top: 10px; padding: 11px 12px; border-radius: 16px;
+  background: rgba(22, 17, 60, .72); border: 1px solid var(--line);
+}
+.ref-sec h3 { margin: 0 0 8px; font-size: 13.5px; font-weight: 800; color: var(--gold); }
+.ref-code-box {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 8px 10px; border-radius: 13px; background: rgba(16, 12, 46, .88); border: 1px solid var(--line-strong);
+}
+.ref-code-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 17px; font-weight: 800; letter-spacing: .06em; color: var(--gold);
+  user-select: text; -webkit-user-select: text;
+}
+.ref-copy-btn {
+  min-height: 40px; padding: 8px 12px; font-size: 12.5px; border-radius: 11px;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+}
+.ref-share-btn {
+  margin-top: 8px; min-height: 44px; font-size: 14px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+}
+.ref-hint { margin: 6px 0 0 !important; font-size: 11.5px !important; color: var(--muted) !important; }
+.ref-label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+.ref-input-row { display: flex; gap: 8px; align-items: stretch; }
+.ref-input {
+  flex: 1 1 0; min-width: 0; min-height: 44px; padding: 9px 11px; border-radius: 12px;
+  border: 1.5px solid var(--line-strong); background: rgba(16, 12, 46, .88); color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px; font-weight: 700; letter-spacing: .04em;
+  user-select: text; -webkit-user-select: text;
+}
+.ref-input::placeholder { color: var(--muted); opacity: .75; }
+.ref-submit-btn { flex: 0 0 auto; min-height: 44px; min-width: 72px; padding: 9px 14px; font-size: 13.5px; border-radius: 12px; }
+.ad-actions .btn { min-height: 44px; }
 
 /* 광고 목업 오버레이 (z-index 90) */
 .ad-overlay { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(8, 6, 26, .84); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }

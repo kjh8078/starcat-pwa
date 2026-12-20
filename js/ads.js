@@ -1,4 +1,4 @@
-/* StarCat 광고 어댑터 레이어 (v0.3.0 · 기본값: 목업 어댑터, 실제 AdMob SDK 미연동)
+/* StarCat 광고 어댑터 레이어 (v0.6.0 · 선택형 보상형 광고 정식 연결 · 기본값: 목업 어댑터)
  *
  * AdsAdapter 인터페이스 규격:
  *   {
@@ -8,19 +8,23 @@
  *     showInterstitial: function (placement, adId) → Promise<{ shown: boolean, placement?: string, testMode?: boolean }>
  *   }
  *
- * 실 AdMob SDK(예: @capacitor-community/admob) 도입 시:
- *   1) AdsAdapter 인터페이스를 구현한 AdMobAdapter 객체를 작성 (UMP 동의 포함 init / showRewardVideoAd / showInterstitial)
- *   2) 아래 [ADAPTER SWAP POINT] 1곳만 MockAdsAdapter → AdMobAdapter 로 교체 (또는 StarCatAds.setAdapter(AdMobAdapter) 호출)
- *   3) 광고 정책: 첫 세션 전면 0회, 스테이지 11부터, 3스테이지당 최대 1회, 플레이 중 배너 금지
- *   4) 공개 API 시그니처(showRewarded / showInterstitial / shouldShowInterstitial / noteClear)는 그대로 유지되므로 app.js 수정 불필요
+ * 실 AdMob SDK(예: @capacitor-community/admob 또는 TWA 브리지) 도입 시:
+ *   1) 아래 [ADMOB UNIT ID SWAP POINT]의 AD_IDS.rewarded / interstitial 1줄씩 실 단위 ID로 교체
+ *   2) AdsAdapter 인터페이스를 구현한 AdMobAdapter 객체를 작성 (UMP 동의 포함)
+ *   3) 아래 [ADAPTER SWAP POINT] 1곳만 MockAdsAdapter → AdMobAdapter 로 교체 (또는 StarCatAds.setAdapter(AdMobAdapter) 호출)
+ *   4) 광고 정책: 좌절 시점 강제 전면 광고 0건, 선택형 보상형 광고(하트 +2 · 클리어 별가루 2배)만 사용
  */
 (function (root, doc) {
   'use strict';
 
+  // ════════════════════════════════════════════════════════════════
+  // [ADMOB UNIT ID SWAP POINT — 실 AdMob 단위 ID 1줄 교체 지점]
+  // 현재 값: Google 공식 테스트 광고 ID (출시 전 아래 2줄만 실제 ID로 교체)
+  // ════════════════════════════════════════════════════════════════
   var AD_IDS = {
-    rewarded: 'ca-app-pub-3940256099942544/5224354917',
-    interstitial: 'ca-app-pub-3940256099942544/1033173712'
-  }; // Google 공식 테스트 광고 ID (미연동)
+    rewarded: 'ca-app-pub-3940256099942544/5224354917',     // ← 보상형 실 ID로 1줄 교체
+    interstitial: 'ca-app-pub-3940256099942544/1033173712'  // ← 전면형 실 ID로 1줄 교체 (미사용 유지)
+  };
 
   var CONFIG = {
     testMode: true,
