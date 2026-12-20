@@ -98,7 +98,7 @@
       return new Promise(function (resolve) {
         var overlay = openOverlay(
           '<div class="ad-tag">전면광고 · 테스트 모드</div>' +
-          '<div class="ad-screen big"><div class="ad-orb">🌙</div><div class="ad-copy">전면광고 자리<small>실제 AdMob SDK 미연동</small></div></div>' +
+          '<div class="ad-screen big"><div class="ad-orb">✦</div><div class="ad-copy">전면광고 자리<small>실제 AdMob SDK 미연동</small></div></div>' +
           '<p class="ad-sub" id="ad-count2">' + CONFIG.interstitialSeconds + '초 뒤 닫혀요</p>' +
           '<div class="ad-actions"><button type="button" class="btn primary" id="ad-close" disabled>닫기</button></div>' +
           '<p class="ad-note">어댑터 교체 지점: js/ads.js (activeAdapter) · ' + adId + '</p>'

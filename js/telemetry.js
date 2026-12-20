@@ -3,7 +3,7 @@
  * CONFIG.endpoint 가 빈 값(기본 '')이면 어떤 전송도 하지 않는다. 전송해도 버전·이벤트 이름만 담는다(개인정보 0). */
 (function (root) {
   'use strict';
-  var VERSION = '0.3.2';
+  var VERSION = '0.4.0';
   var CONFIG = { endpoint: '' }; // 예: 'https://<host>/starcat/metrics' — 비워 두면 로컬 전용
   var K_METRICS = 'starcat.metrics.v1', K_ERRORS = 'starcat.errors.v1', MAX_EVENTS = 120, MAX_ERRORS = 30;
   function read(k, fb) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); return (v && typeof v === 'object') ? v : fb; } catch (e) { return fb; } }

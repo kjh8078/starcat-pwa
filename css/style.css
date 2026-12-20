@@ -8,7 +8,7 @@
    ══════════════════════════════════════════════════════════════ */
 @font-face {
   font-family: "StarCat Hand";
-  src: url("../fonts/starcat-hand.woff2?v=0.3.2") format("woff2");
+  src: url("../fonts/starcat-hand.woff2?v=0.4.0") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -206,7 +206,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .hero-pet:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 .hero-pet-sprite {
   display: block; width: 100%; height: 100%;
-  background-image: url("../assets/arin_sheet.webp?v=0.3.2");
+  background-image: url("../assets/arin_sheet.webp?v=0.4.0");
   background-repeat: no-repeat;
   background-size: 600% 300%;   /* 6열 × 3행 셀 선택 */
   background-position: 0% 0%;
@@ -832,3 +832,24 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   .tut-avatar { flex-basis: 36px; width: 36px; height: 38px; }
   .collection-guide .cg-arin { width: 44px; height: 53px; }
 }
+
+/* ── v0.4.0 SVG 아이콘 · 컴팩트 하트 HUD · 소리 설정 ── */
+.sc-icon { width: 1.15em; height: 1.15em; vertical-align: -0.22em; display: inline-block; flex: 0 0 auto; }
+[data-ico] { display: inline-flex; align-items: center; }
+.stat em .sc-icon { width: 17px; height: 17px; vertical-align: -3px; }
+.tier-name em .sc-icon { width: 20px; height: 20px; vertical-align: -4px; }
+.tab .sc-icon, .shop-btn .sc-icon, .foot-btn .sc-icon, .hd-left .sc-icon { width: 17px; height: 17px; }
+.rs-tag .sc-icon { width: 15px; height: 15px; }
+#btn-sound .sc-icon { width: 22px; height: 22px; vertical-align: middle; }
+.zoom-btn .sc-icon, .act-btn .sc-icon { width: 16px; height: 16px; }
+.si-icon .sc-icon { width: 24px; height: 24px; }
+.cc-lock .sc-icon { width: 15px; height: 15px; }
+.stage-lock .sc-icon { width: 17px; height: 17px; vertical-align: middle; }
+.shop-wallet .sc-icon, .win-rewards .sc-icon, .si-buy .sc-icon { width: 14px; height: 14px; }
+h2 .sc-icon { width: 22px; height: 22px; }
+.hearts-hud { display: inline-flex; align-items: center; gap: 5px; letter-spacing: 0; }
+.hearts-hud .hearts-ico { width: 19px; height: 19px; }
+.hearts-hud .hearts-num { font-size: 14px; margin-left: 0; }
+.collection-guide .cg-sub { font-size: 10.5px; letter-spacing: .04em; color: var(--gold); opacity: .85; }
+.sound-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 2px; font-weight: 700; }
+.sound-row + .sound-row { border-top: 1px solid var(--line); }
