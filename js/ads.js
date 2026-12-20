@@ -1,4 +1,4 @@
-/* StarCat 광고 어댑터 레이어 (v0.2.0 · 기본값: 목업 어댑터, 실제 AdMob SDK 미연동)
+/* StarCat 광고 어댑터 레이어 (v0.3.0 · 기본값: 목업 어댑터, 실제 AdMob SDK 미연동)
  *
  * AdsAdapter 인터페이스 규격:
  *   {
@@ -57,7 +57,7 @@
     },
     showRewarded: function (placement, adId) {
       return new Promise(function (resolve) {
-        var label = placement === 'hint' ? '힌트 1개' : placement === 'dust2x' ? '별가루 2배' : '보상';
+        var label = placement === 'hint' ? '힌트 1개' : placement === 'dust2x' ? '별가루 2배' : placement === 'heart' ? '하트 +2' : '보상';
         var overlay = openOverlay(
           '<div class="ad-tag">광고 · 테스트 모드</div>' +
           '<div class="ad-screen"><div class="ad-orb">★</div><div class="ad-copy">보상형 광고 자리<small>실제 AdMob SDK 미연동</small></div></div>' +

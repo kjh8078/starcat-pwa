@@ -1,4 +1,4 @@
-# 🐱 스타캣 StarCat — Star Battle 두뇌 퍼즐 PWA 프로토타입 v0.2.0
+# 🐱 스타캣 StarCat — Star Battle 두뇌 퍼즐 PWA 프로토타입 v0.3.0
 
 > 별을 모아 고양이 별자리 12종을 완성하는 Star Battle(별 2개) 계열 논리 퍼즐.
 > 순수 정적 파일(HTML/CSS/JS/SVG/WOFF2) · 빌드 없음 · 오프라인 PWA.
@@ -6,6 +6,7 @@
 > ✨ v0.1.4: 홈 히어로 고양이 **아린이 살아 움직이는 스프라이트**로 — 평상시 idle 루프(별눈 깜빡임), **탭하면 손인사(waving) → 폴짝 점프(jumping) 1회 후 idle 복귀** + 작은 별가루 파티클.
 > ✨ v0.1.5: 스테이지 1 튜토리얼 시작 직전 **완성 예시 카드** — 스테이지 1 정답 배치를 그대로 미니 보드(★5·연한 ×·색깔 구역 경계)로 보여 주고, 큰 **`따라 해 보기 →`** 로 기존 발바닥 5스텝 튜토리얼 시작(작은 `건너뛰기` 링크로 일반 플레이).
 > ✨ v0.1.6: **원격 데이터 분리**(`data/*.json` + `js/remote-data.js`) 및 **초경량 지표·에러 훅**(`js/telemetry.js`).
+> ✨ **v0.3.0**: **하트 시스템**(최대 5 · 오답/충돌 -1 · 1~5판 면제 · 30분 자동회복 · 광고 목업 +2 · 자정 리셋, 수치 `BALANCE` 상수 분리), **초반 난이도 완화**(s01·s02 4×4 guesses1 · s03 g0 · s04·s05 g1 정답 중복 해소 · s06 g2 → s07 6×6 g4 완충), 홈 **핵심 규칙 명시**, 1→2판 안내+**자동 × 기본 ON**, wrong-star 교정 **무료**, **별가루 소비처 2종**(힌트권 20·하트 회복 30). 상세 `CHANGELOG_v0.3.0.md`.
 > ✨ **v0.2.0**:
 > - **디자인 고급화**: 보드·카드 미세 질감(그라데이션·그림자·내부 하이라이트), 홈 CSS 별빛 파티클(`prefers-reduced-motion` 존중), 클리어 승리 모달 **별자리 선 순차 `stroke-dashoffset` 이어짐 연출**, 도감 카드 색상 아우라, 소형폰·390px·884px 반응형 가독성(터치 타깃 ≥ 40px).
 > - **운영 선제 차단 6종**: ① SW `waiting` 감지 업데이트 배너(`SKIP_WAITING` + `controllerchange`) ② 진행 데이터 Base64 내보내기/불러오기(`normalizeSave` 검증·확인 후 덮어쓰기) ③ 8×8·10×10 보드 확대 토글(스크롤) + 햅틱 + Undo ④ `js/ads.js` `AdsAdapter` 인터페이스 분리(단일 교체 지점 명시, 목업 유지) ⑤ `js/remote-data.js` 단조 증가 버전 가드·`online` 재확인·게임 중 적용 금지(홈 복귀/다음 스테이지 진입 시 반영) ⑥ `privacy.html` 초안 및 홈 하단 링크·SW 오프라인 캐시.
@@ -83,7 +84,8 @@ export LD_LIBRARY_PATH=/workspace/.chrome-libs/lib
 python3 tools/run_forge.py      # 24스테이지 생성 → js/puzzles.js (유일해·규칙·연결성 삼중 검증)
 python3 tools/export_data.py    # js/*.js → data/*.json + data/manifest.json (v0.1.6 원격 데이터)
 python3 icons/build_icons.py    # 아이콘 PNG 재생성
-python3 tests/run_v020_checks.py # v0.2.0 정적 검증 (네트워크·브라우저 불필요)
+python3 tests/run_v030_checks.py # v0.3.0 정적+퍼즐 검증 (node 있으면 유일해·guesses 실측)
+python3 tests/run_v020_checks.py # v0.2.0 정적 검증 (구버전 기준, v0.3.0에서는 버전 항목 FAIL 예상)
 python3 tests/run_tests.py      # 엔진 195 + UI/PWA 152 항목 + 스크린샷 캡처
 ```
 
@@ -107,5 +109,5 @@ python3 tests/run_tests.py      # 엔진 195 + UI/PWA 152 항목 + 스크린샷 
 - **저장소**: https://github.com/kjh8078/starcat-pwa (public) · **사이트**: https://kjh8078.github.io/starcat-pwa/
 - Pages 설정: `main` 브랜치 `/` 루트. 배포 브랜치에는 런타임 파일만 올립니다 — `index.html`, `privacy.html`, `css/`, `js/`, `data/`, `icons/`(build_icons.py 제외), `fonts/`, `assets/`, `manifest.json`, `sw.js`, `README.md`.
 - 개발·검증 파일(`tools/`, `tests/`, `PLAN_2WEEK.md`, `preview_*.png`)은 배포 브랜치에 올리지 않습니다.
-- 모든 경로가 **상대 경로**(`./js/…`)라 `https://<user>.github.io/<repo>/` 하위 경로에서 그대로 동작하며, Service Worker(`sw.js`, `starcat-v0.2.0`)가 앱 셸·개인정보처리방침·손글씨 폰트·아린 스프라이트·원격 데이터까지 미리 캐시합니다.
+- 모든 경로가 **상대 경로**(`./js/…`)라 `https://<user>.github.io/<repo>/` 하위 경로에서 그대로 동작하며, Service Worker(`sw.js`, `starcat-v0.3.0`)가 앱 셸·개인정보처리방침·손글씨 폰트·아린 스프라이트·원격 데이터까지 미리 캐시합니다.
 - 수정 후 재배포: 런타임 파일을 바꿔 커밋·푸시 → `sw.js`의 `VERSION`을 올리면 폰 캐시가 갱신되고 업데이트 배너가 표시됩니다.

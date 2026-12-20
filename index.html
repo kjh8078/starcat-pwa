@@ -86,6 +86,19 @@
       </div>
     </section>
 
+    <!-- v0.3.0 첫 화면 핵심 규칙 명시 -->
+    <section class="rules-strip" aria-label="핵심 규칙">
+      <span class="rs-tag">⭐ 핵심 규칙</span>
+      <p><b>행 · 열 · 구역</b>마다 별 <b>1개</b>(큰 판은 2개)씩! 별끼리는 <b>대각선으로도</b> 닿으면 안 돼요.</p>
+    </section>
+
+    <!-- v0.3.0 하트 HUD (최대 5 · 1~5판 면제) -->
+    <section class="hearts-bar" aria-label="하트">
+      <button type="button" id="hearts-home" class="hearts-hud" aria-label="하트 회복 · 별가루 교환 열기"></button>
+      <span class="hearts-note" id="hearts-home-note"></span>
+      <button type="button" id="btn-shop" class="shop-btn">✨ 별가루 교환</button>
+    </section>
+
     <div class="stats" aria-label="내 기록">
       <div class="stat"><b><em>🔥</em><span id="stat-streak">0</span></b><span>연속 플레이(일)</span></div>
       <div class="stat"><b><em>🐾</em><span id="stat-cats">0</span>/12</b><span>모은 고양이</span></div>
@@ -105,7 +118,7 @@
         <button type="button" id="btn-backup" class="foot-btn">💾 데이터 백업 · 복원</button>
         <a href="./privacy.html" class="foot-link">개인정보처리방침</a>
       </div>
-      스타캣 프로토타입 v0.2.0 · 오프라인 PWA · 광고 SDK 미연동(테스트 모드)<br>
+      스타캣 프로토타입 v0.3.0 · 오프라인 PWA · 광고 SDK 미연동(테스트 모드)<br>
       Star Battle 규칙은 누구나 자유롭게 즐길 수 있는 퍼즐 규칙입니다.
     </footer>
   </main>
@@ -121,6 +134,13 @@
       </div>
       <button id="btn-rules" class="icon-btn" aria-label="규칙 보기">?</button>
     </header>
+
+    <!-- v0.3.0 게임 하트 HUD + 1→2판 안내 -->
+    <div class="game-hearts-row">
+      <button type="button" id="hearts-game" class="hearts-hud" aria-label="하트 회복 · 별가루 교환 열기"></button>
+      <span class="hearts-note" id="hearts-game-note"></span>
+    </div>
+    <p id="stage-guide" class="stage-guide hidden" role="status"></p>
 
     <!-- 스테이지 1 따라-누르기 튜토리얼 말풍선 바 -->
     <div id="tutorial-bar" class="tut-bar hidden">
@@ -144,6 +164,10 @@
           </div>
         </div>
         <div class="dock" id="dock">
+          <div class="autox-row">
+            <span class="autox-label">별을 놓으면 × 자동 표시</span>
+            <button type="button" id="btn-autox" class="autox-toggle" aria-pressed="true" aria-label="자동 × 표시 켜기/끄기">자동 × <b id="autox-state">ON</b></button>
+          </div>
           <div class="mode-toggle" role="group" aria-label="칸 표시 모드">
             <button type="button" class="mode-btn active" data-mode="x" id="mode-x">× 제외</button>
             <button type="button" class="mode-btn" data-mode="star" id="mode-star">★ 배치</button>
@@ -151,7 +175,7 @@
           </div>
           <div class="actions">
             <button type="button" class="act-btn" id="btn-undo" disabled>↶ 실행취소</button>
-            <button type="button" class="act-btn hint" id="btn-hint">💡 힌트 <span class="ad-chip">광고</span></button>
+            <button type="button" class="act-btn hint" id="btn-hint">💡 힌트 <span class="ad-chip" id="hint-chip">광고</span></button>
           </div>
         </div>
         <p class="tip" id="tap-tip">빈칸을 탭하면 ×표시 · 모드를 바꿔 ★를 놓아요. 순환 모드는 ×→★→지우기.</p>

@@ -1,4 +1,4 @@
-/* StarCat 원격 데이터 로더 (v0.2.0 · 충돌 방지·단조 버전·게임 중 적용 지연)
+/* StarCat 원격 데이터 로더 (v0.3.0 · 충돌 방지·단조 버전·게임 중 적용 지연)
  * 로컬 번들(js/puzzles.js · js/constellations.js)이 항상 기본값이라 오프라인·실패 시 100% 그대로 동작한다.
  * v0.2.0 보강:
  *  - 버전 단조 증가(cmpVer > 0)만 허용 — 이전/동일 버전 덮어쓰기 차단
@@ -6,7 +6,7 @@
  *  - 게임 진행 중(deferPredicate() === true)엔 즉시 덮어쓰지 않고 대기열에 보관 → 다음 스테이지 진입/홈 복귀 시 반영 */
 (function (root) {
   'use strict';
-  var APP_VERSION = '0.2.0';
+  var APP_VERSION = '0.3.0';
   var K_MANIFEST = 'starcat.remote.manifest.v1', K_PUZZLES = 'starcat.remote.puzzles.v1', K_CATS = 'starcat.remote.constellations.v1';
   var status = { source: 'local', version: null, pendingVersion: null, ignoredVersion: null, checkedAt: 0, error: null };
   var pending = null;
