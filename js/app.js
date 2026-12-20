@@ -354,12 +354,14 @@
       // 반작이는 별가루 2개
       out.push('<path class="c-tut-spark" filter="url(#scGlow)" transform="translate(' + fmt2(gx + 1.55) + ' ' + fmt2(gy + 1.55) + ') scale(.85)" d="M0 -1 L0.28 -0.28 1 0 0.28 0.28 0 1 -0.28 0.28 -1 0 -0.28 -0.28 Z"/>');
       out.push('<path class="c-tut-spark" filter="url(#scGlow)" style="animation-delay:.5s" transform="translate(' + fmt2(gx + cs - 1.45) + ' ' + fmt2(gy + 1.75) + ') scale(.62)" d="M0 -1 L0.28 -0.28 1 0 0.28 0.28 0 1 -0.28 0.28 -1 0 -0.28 -0.28 Z"/>');
-      // 위를 가리키는 손가락 (👆 모양 SVG)
-      out.push('<g transform="translate(' + fmt2(gcx) + ' ' + fmt2(gcy + 0.45) + ')"><g class="c-tut-hand">' +
-        '<rect x="-1.05" y="-3.7" width="2.1" height="4.9" rx="1.05"/>' +
-        '<rect x="0.55" y="-0.9" width="2.75" height="3.2" rx="1.25"/>' +
-        '<path d="M-1.3 0 C-2.5 0 -2.95 0.9 -2.5 1.85 C-2.2 2.5 -1.6 2.65 -1.0 2.55 Z"/>' +
-        '<rect x="-1.75" y="1.35" width="4.95" height="2.55" rx="1.22"/>' +
+      // 고양이 발바닥 (큰 패드 1개 + 작은 발가락 패드 4개)
+      out.push('<g transform="translate(' + fmt2(gcx) + ' ' + fmt2(gcy + 0.35) + ')"><g class="c-tut-hand">' +
+        '<path d="M0 -0.5 C0.55 -1.05 1.5 -1.0 1.95 -0.3 C2.55 0.55 2.05 1.85 0.9 2.15 C0.45 2.27 -0.45 2.27 -0.9 2.15 C-2.05 1.85 -2.55 0.55 -1.95 -0.3 C-1.5 -1.0 -0.55 -1.05 0 -0.5 Z"/>' +
+        '<ellipse cx="-2.35" cy="-1.35" rx="0.68" ry="0.92" transform="rotate(-28 -2.35 -1.35)"/>' +
+        '<ellipse cx="-0.86" cy="-2.6" rx="0.7" ry="0.94" transform="rotate(-9 -0.86 -2.6)"/>' +
+        '<ellipse cx="0.86" cy="-2.6" rx="0.7" ry="0.94" transform="rotate(9 0.86 -2.6)"/>' +
+        '<ellipse cx="2.35" cy="-1.35" rx="0.68" ry="0.92" transform="rotate(28 2.35 -1.35)"/>' +
+        '<ellipse class="c-tut-shine" cx="-1.1" cy="0.25" rx="0.45" ry="0.28" transform="rotate(-28 -1.1 0.25)"/>' +
         '</g></g>');
       out.push('</g>');
     }
