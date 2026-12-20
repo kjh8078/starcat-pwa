@@ -1,7 +1,7 @@
 /* 스타캣 StarCat — Service Worker (오프라인 PWA 캐시)
  * 전략: 설치 시 앱 셸 전체를 캐시(precache) → 요청은 캐시 우선(stale-while-revalidate).
  * GitHub Pages 하위 경로(/repo/)에서도 동작하도록 모든 경로는 상대 경로를 쓴다. */
-var VERSION = 'starcat-v0.1.1';
+var VERSION = 'starcat-v0.1.2';
 var ASSETS = [
   './',
   './index.html',

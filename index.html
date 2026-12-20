@@ -123,6 +123,12 @@
       <button id="btn-rules" class="icon-btn" aria-label="규칙 보기">?</button>
     </header>
 
+    <!-- 스테이지 1 따라-누르기 튜토리얼 말풍선 바 -->
+    <div id="tutorial-bar" class="tut-bar hidden">
+      <div id="tutorial-bubble" class="tut-bubble" role="status" aria-live="polite"></div>
+      <button type="button" id="btn-tut-skip" class="tut-skip" aria-label="튜토리얼 건너뛰기">건너뛰기</button>
+    </div>
+
     <div class="game-layout">
       <div class="board-wrap">
         <div id="board" class="board" aria-label="퍼즐 판"></div>
@@ -133,7 +139,7 @@
           <span>놓은 별 <b id="progress-stars">0 / 5</b></span>
           <span id="progress-hint">힌트 0회</span>
         </div>
-        <div class="dock">
+        <div class="dock" id="dock">
           <div class="mode-toggle" role="group" aria-label="칸 표시 모드">
             <button type="button" class="mode-btn active" data-mode="x" id="mode-x">× 제외</button>
             <button type="button" class="mode-btn" data-mode="star" id="mode-star">★ 배치</button>
