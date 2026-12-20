@@ -15,6 +15,7 @@
 <link rel="icon" href="./icons/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon-180.png">
 <link rel="preload" href="./fonts/starcat-hand.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./assets/arin_sheet.webp" as="image" type="image/webp">
 <link rel="stylesheet" href="./css/style.css">
 </head>
 <body>
@@ -36,10 +37,10 @@
     </header>
 
     <section class="hero" aria-label="이어서 하기">
-      <div class="hero-art" aria-hidden="true">
-        <svg viewBox="0 0 200 200">
+      <div class="hero-art">
+        <!-- 뒤쪽 달·별빛 후광 -->
+        <svg class="hero-sky" viewBox="0 0 200 200" aria-hidden="true">
           <defs>
-            <linearGradient id="heroFur" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff8e6"/><stop offset="1" stop-color="#ffd3e6"/></linearGradient>
             <radialGradient id="heroHal" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffe27a" stop-opacity=".35"/><stop offset="1" stop-color="#ffe27a" stop-opacity="0"/></radialGradient>
             <filter id="heroGlow"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
           </defs>
@@ -52,36 +53,14 @@
             <circle cx="20" cy="96" r="1.4"/><circle cx="170" cy="130" r="1.6"/><circle cx="40" cy="150" r="1.5"/>
             <path d="M30 68 l1.6 3.6 3.9 .4 -2.9 2.6 .8 3.8 -3.4 -2 -3.4 2 .8 -3.8 -2.9 -2.6 3.9 -.4 Z" opacity=".85"/>
           </g>
-          <!-- 꼬리 -->
-          <path d="M142 172 C178 170 190 140 176 122 C170 114 160 114 156 122" fill="none" stroke="url(#heroFur)" stroke-width="12" stroke-linecap="round"/>
-          <!-- 몸통 -->
-          <path d="M68 178 C50 156 52 120 100 114 C148 120 150 156 132 178 Z" fill="url(#heroFur)"/>
-          <!-- 앞발 -->
-          <ellipse cx="84" cy="176" rx="16" ry="9" fill="#fff8e6"/>
-          <ellipse cx="116" cy="176" rx="16" ry="9" fill="#fff8e6"/>
-          <path d="M78 176 v5 M90 176 v5 M110 176 v5 M122 176 v5" stroke="#ffd3e6" stroke-width="2" stroke-linecap="round"/>
-          <!-- 머리 + 귀 -->
-          <path d="M54 78 L58 32 L90 52 C96 50 104 50 110 52 L142 32 L146 78 C160 92 156 118 136 130 C120 138 80 138 64 130 C44 118 40 92 54 78 Z" fill="url(#heroFur)"/>
-          <path d="M63 42 L64 64 L80 54 Z" fill="#ffb3d1" opacity=".85"/>
-          <path d="M137 42 L136 64 L120 54 Z" fill="#ffb3d1" opacity=".85"/>
-          <!-- 볼터치 -->
-          <ellipse cx="66" cy="104" rx="9" ry="5.5" fill="#ff9ec4" opacity=".45"/>
-          <ellipse cx="134" cy="104" rx="9" ry="5.5" fill="#ff9ec4" opacity=".45"/>
-          <!-- 별눈 -->
-          <g fill="#ffc94d" filter="url(#heroGlow)">
-            <path d="M81 82 l3 6.3 6.9 .8 -5.1 4.7 1.4 6.8 -6.2 -3.5 -6.2 3.5 1.4 -6.8 -5.1 -4.7 6.9 -.8 Z"/>
-            <path d="M119 82 l3 6.3 6.9 .8 -5.1 4.7 1.4 6.8 -6.2 -3.5 -6.2 3.5 1.4 -6.8 -5.1 -4.7 6.9 -.8 Z"/>
-          </g>
-          <circle cx="79" cy="88" r="1.6" fill="#fff" opacity=".9"/>
-          <circle cx="117" cy="88" r="1.6" fill="#fff" opacity=".9"/>
-          <!-- 코·입 -->
-          <path d="M96 106 L104 106 L100 111 Z" fill="#ff8fb3"/>
-          <path d="M100 111 q-4 6 -9 3 M100 111 q4 6 9 3" fill="none" stroke="#c987b0" stroke-width="1.8" stroke-linecap="round"/>
-          <!-- 수염 -->
-          <path d="M52 104 L30 98 M52 111 L30 115 M148 104 L170 98 M148 111 L170 115" stroke="#ffffff" stroke-opacity=".75" stroke-width="1.6" stroke-linecap="round"/>
-          <!-- 이마 별 -->
-          <path d="M100 62 l2.2 4.6 5 .6 -3.7 3.4 1 4.9 -4.5 -2.5 -4.5 2.5 1 -4.9 -3.7 -3.4 5 -.6 Z" fill="#ffe27a" opacity=".9"/>
+          <!-- 바닥 그림자 -->
+          <ellipse cx="100" cy="187" rx="44" ry="6" fill="#0b0820" opacity=".38"/>
         </svg>
+        <!-- 살아 움직이는 아린 (assets/arin_sheet.webp · 6열×3행 스프라이트) — 탭하면 인사해요 -->
+        <button type="button" id="hero-pet" class="hero-pet" data-pet-state="idle" aria-label="스타캣 아린 — 탭하면 인사해요" title="아린을 눌러 보세요!">
+          <span class="hero-pet-sprite" id="hero-pet-sprite" aria-hidden="true"></span>
+        </button>
+        <span class="hero-pet-fx" id="hero-pet-fx" aria-hidden="true"></span>
       </div>
       <div class="hero-body">
         <p class="hero-kicker">✦ 오늘의 별자리</p>

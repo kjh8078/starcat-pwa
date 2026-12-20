@@ -99,6 +99,62 @@
   }
   function haptic(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { } }
 
+  // ───────────────────────────── 홈 히어로 아린 스프라이트 ─────────────────────────────
+  // assets/arin_sheet.webp = 1152×624, 192×208 셀 6열×3행 (work/pets/arin 원본에서 idle·waving·jumping 3행만 크롭)
+  //   row 0 idle(6f·루프, 별눈 깜빡임) · row 1 waving(4f, 손인사) · row 2 jumping(5f, 폴짝 점프)
+  //   탭하면 waving 1회 → jumping 1회 → idle 자동 복귀
+  var PET = {
+    cols: 6, rows: 3,
+    states: {
+      idle: { row: 0, frames: 6, ms: 230, loop: true },                      // ≈4.3fps
+      waving: { row: 1, frames: 4, ms: 120, loop: false, next: 'jumping' },
+      jumping: { row: 2, frames: 5, ms: 110, loop: false, next: 'idle' }
+    }
+  };
+  var petSprite = $('hero-pet-sprite'), petBtn = $('hero-pet'), petFx = $('hero-pet-fx');
+  var petState = 'idle', petFrame = 0, petTimer = null, petTaps = 0;
+
+  function petShow(row, col) {
+    if (!petSprite) return;
+    petSprite.style.backgroundPosition = (col * 100 / (PET.cols - 1)) + '% ' + (row * 100 / (PET.rows - 1)) + '%';
+  }
+  function petPlay(name) {
+    var st = PET.states[name] || PET.states.idle;
+    petState = name; petFrame = 0;
+    if (petBtn) petBtn.setAttribute('data-pet-state', name);
+    if (petTimer) clearInterval(petTimer);
+    petShow(st.row, 0);
+    petTimer = setInterval(function () {
+      petFrame++;
+      if (petFrame >= st.frames) {
+        if (st.loop) petFrame = 0;
+        else { petPlay(st.next || 'idle'); return; }
+      }
+      petShow(st.row, petFrame);
+    }, st.ms);
+  }
+  function petBurst() {  // 탭 순간 작은 별가루 파티클
+    if (!petFx) return;
+    for (var i = 0; i < 7; i++) {
+      var s = document.createElement('span');
+      s.className = 'pet-spark';
+      var ang = (-162 + i * 23) * Math.PI / 180, dist = 26 + (i % 3) * 9;
+      s.style.setProperty('--tx', Math.round(Math.cos(ang) * dist) + 'px');
+      s.style.setProperty('--ty', Math.round(Math.sin(ang) * dist) + 'px');
+      s.style.setProperty('--sz', (4 + (i % 3) * 2) + 'px');
+      s.style.setProperty('--rot', (i % 2 ? 75 : -65) + 'deg');
+      s.style.setProperty('--c', (i % 2 ? '#ffe27a' : '#ffb7d5'));
+      petFx.appendChild(s);
+      setTimeout((function (el) { return function () { if (el.parentNode) el.parentNode.removeChild(el); }; })(s), 820);
+    }
+  }
+  function petTap() {
+    petTaps++;
+    sfx('tap'); haptic(8);
+    petBurst();
+    petPlay('waving');   // → jumping 1회 → idle 자동 복귀
+  }
+
   // ───────────────────────────── 상태 ─────────────────────────────
   var ui = { tab: 'stages' };
   var game = null;
@@ -712,6 +768,7 @@
   $('btn-undo').addEventListener('click', onUndo);
   $('btn-hint').addEventListener('click', onHintClick);
   $('btn-tut-skip').addEventListener('click', skipTutorial);
+  $('hero-pet').addEventListener('click', petTap);
 
   // Android 뒤로 가기 버튼 대응 (게임 화면 → 홈)
   window.addEventListener('popstate', function () {
@@ -730,10 +787,12 @@
   }
 
   // 시작
+  petPlay('idle');
   renderHome();
   window.__starcat = {
     openStage: function (i) { openStage(i); },
     state: function () { return { save: save, game: game, ui: ui }; },
+    pet: function () { return { state: petState, frame: petFrame, taps: petTaps }; },
     closeModal: closeModal
   };
 })();

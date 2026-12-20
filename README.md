@@ -1,8 +1,9 @@
-# 🐱 스타캣 StarCat — Star Battle 두뇌 퍼즐 PWA 프로토타입 v0.1.2
+# 🐱 스타캣 StarCat — Star Battle 두뇌 퍼즐 PWA 프로토타입 v0.1.4
 
 > 별을 모아 고양이 별자리 12종을 완성하는 Star Battle(별 2개) 계열 논리 퍼즐.
 > 순수 정적 파일(HTML/CSS/JS/SVG/WOFF2) · 런타임 번들 약 480KB · 오프라인 PWA.
 > ✨ v0.1.2: 스테이지 1 **인터랙티브 따라-누르기 튜토리얼** 추가.
+> ✨ v0.1.4: 홈 히어로 고양이 **아린이 살아 움직이는 스프라이트**로 — 평상시 idle 루프(별눈 깜빡임), **탭하면 손인사(waving) → 폴짝 점프(jumping) 1회 후 idle 복귀** + 작은 별가루 파티클.
 >
 > ⚠️ **프로토타입 데모 버전**입니다. 광고는 **AdMob 테스트 목업** 상태(SDK 미연동)라 실제 광고가 나오지 않으며, 결제·수집·계정 기능이 없습니다.
 >
@@ -24,12 +25,13 @@ python3 -m http.server 8080     # → http://localhost:8080
 | `index.html` | 앱 셸 (홈 · 게임 화면 · 모달 루트). viewport-fit=cover, safe-area 반영 |
 | `css/style.css` | 파스텔 밤하늘 테마, 모바일 우선, Z Fold8 접힘(390)/펼침(884) 대응. 제목·캐치프레이즈 = 손글씨(`StarCat Hand`), UI·숫자·안내 = 고딕(`Pretendard` → `Noto Sans KR` → 시스템 sans-serif) |
 | `fonts/starcat-hand.woff2`, `fonts/OFL.txt` | 제목용 손글씨 웹폰트 — 나눔손글씨 펜(Nanum Pen, SIL OFL 1.1)을 앱에 쓰인 글자만으로 서브셋해 자체 호스팅(약 76KB, 오프라인 포함). 고딕은 기기 시스템/설치 폰트 사용 |
+| `assets/arin_sheet.webp` | 홈 히어로용 **아린 스프라이트 시트** — 1152×624, 192×208 셀 6열×3행(무손실 WebP 약 265KB). `work/pets/arin/spritesheet.webp`(8×9)에서 홈에 쓰는 3행만 크롭: row 0 idle(6프레임·루프) / row 1 waving(4프레임) / row 2 jumping(5프레임). 배경 달·별빛 후광은 `index.html` `.hero-sky` SVG가 담당 |
 | `js/engine.js` | **퍼즐 엔진** — Star Battle 생성기 · 제약 전파 솔버 · 유일해 카운터 · 집중(counting) 논리 기법 · 논리 힌트 · 판정 |
 | `js/puzzles.js` | 사전 생성 **24스테이지**(5×5·1★ / 6×6·1★ / 8×8·2★ / 10×10·2★ ×6). 전부 유일해·연결성·힌트 완주·**논리 풀이 가능** 검증 |
 | `js/constellations.js` | 고양이 별자리 12종 데이터 + 초경량 SVG 렌더러 |
 | `js/ads.js` | **광고 자리 목업**(테스트 모드) — 보상형(힌트·별가루 2배) / 전면(Lv11+, 3레벨당 1회). AdMob 교체 지점 주석 |
-| `js/app.js` | 화면 전환·보드 SVG 렌더·탭 모드·Undo·힌트·승리·저장(localStorage)·WebAudio 효과음·SW 등록 · **스테이지 1 따라-누르기 튜토리얼**(5스텝 말풍선·황금 링/손가락 하이라이트·자동 × 애니메이션·건너뛰기·규칙 모달 재생) |
-| `manifest.json`, `sw.js`, `icons/` | PWA (standalone, 192/512/maskable PNG, apple-touch 180, 오프라인 precache 15개) |
+| `js/app.js` | 화면 전환·보드 SVG 렌더·탭 모드·Undo·힌트·승리·저장(localStorage)·WebAudio 효과음·SW 등록 · **스테이지 1 따라-누르기 튜토리얼**(5스텝 말풍선·황금 링/손가락 하이라이트·자동 × 애니메이션·건너뛰기·규칙 모달 재생) · **홈 아린 스프라이트 플레이어**(idle ≈4.3fps 루프, 탭 시 waving→jumping→idle, 별가루 파티클) |
+| `manifest.json`, `sw.js`, `icons/`, `assets/` | PWA (standalone, 192/512/maskable PNG, apple-touch 180, 오프라인 precache 16개 · `sw.js` VERSION `starcat-v0.1.4`) |
 | `tools/generate_puzzles.html`, `tools/run_forge.py` | 빌드타임 퍼즐 공장(Playwright로 JS 엔진을 실행해 `js/puzzles.js` 생성·삼중 검증) |
 | `tools/_forge_stages.json` | 공장 중간 출력(24판 원본 JSON) |
 | `tests/test_engine.html`, `tests/run_tests.py`, `tests/fonts.conf` | 엔진 테스트 페이지 + 통합 검증(UI·PWA·오프라인·스크린샷). `fonts.conf`는 샌드박스 렌더 전용(배포 제외) |
@@ -38,6 +40,7 @@ python3 -m http.server 8080     # → http://localhost:8080
 | `preview_home.png`, `preview_game.png` | 390×844(DIP, DPR2) 검수 스크린샷 |
 | `preview_tutorial_step1.png`, `preview_tutorial_step2.png` | 스테이지 1 튜토리얼 1·2스텝 검수 스크린샷 |
 | `preview_home_v2.png`, `preview_game_v2.png`, `preview_collection_v2.png` | 폰트 분리(손글씨 제목 + 고딕 UI) 적용 후 재촬영본 |
+| `preview_home_v3_arin_pet.png`, `tests/qa_home_pet_wave.png` | v0.1.4 홈 아린 스프라이트(idle · 탭 후 waving) 검수 스크린샷 |
 | `preview_collection.png`, `tests/qa_*.png` | 도감·모달·Fold 펼침 레이아웃 검수 스크린샷 |
 | `PLAN_2WEEK.md` | Day 1~14 실행 계획 · 검증 게이트(G1~G5) |
 
@@ -85,7 +88,7 @@ python3 tests/run_tests.py      # 엔진 195 + UI/PWA 96 항목 + 스크린샷 �
 ## GitHub Pages 배포 (라이브)
 
 - **저장소**: https://github.com/kjh8078/starcat-pwa (public) · **사이트**: https://kjh8078.github.io/starcat-pwa/
-- Pages 설정: `main` 브랜치 `/` 루트. 배포 브랜치에는 런타임 파일만 올립니다 — `index.html`, `css/`, `js/`, `icons/`(build_icons.py 제외), `fonts/`, `manifest.json`, `sw.js`, `README.md`.
+- Pages 설정: `main` 브랜치 `/` 루트. 배포 브랜치에는 런타임 파일만 올립니다 — `index.html`, `css/`, `js/`, `icons/`(build_icons.py 제외), `fonts/`, `assets/`, `manifest.json`, `sw.js`, `README.md`.
 - 개발·검증 파일(`tools/`, `tests/`, `PLAN_2WEEK.md`, `preview_*.png`)은 배포 브랜치에 올리지 않습니다.
-- 모든 경로가 **상대 경로**(`./js/…`)라 `https://<user>.github.io/<repo>/` 하위 경로에서 그대로 동작하며, Service Worker(`sw.js`, `starcat-v0.1.2`)가 앱 셸과 손글씨 폰트까지 미리 캐시합니다.
+- 모든 경로가 **상대 경로**(`./js/…`)라 `https://<user>.github.io/<repo>/` 하위 경로에서 그대로 동작하며, Service Worker(`sw.js`, `starcat-v0.1.4`)가 앱 셸·손글씨 폰트·아린 스프라이트까지 미리 캐시합니다.
 - 수정 후 재배포: 런타임 파일을 바꿔 커밋·푸시 → `sw.js`의 `VERSION`을 올리면 폰 캐시가 갱신됩니다.
