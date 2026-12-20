@@ -2,6 +2,7 @@
    스타캣 StarCat — 앱 로직 (홈 · 별지도 · 도감 · 퍼즐 보드 · 힌트 · 저장)
    의존: engine.js(StarCatEngine) · puzzles.js(window.STARCAT_PUZZLES)
         constellations.js(StarCatCats) · ads.js(StarCatAds)
+        telemetry.js(StarCatTelemetry) · remote-data.js(StarCatRemote)
    ═══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
@@ -10,6 +11,10 @@
   var PUZZLES = window.STARCAT_PUZZLES;
   var Cats = window.StarCatCats;
   var Ads = window.StarCatAds;
+  var Telemetry = window.StarCatTelemetry;
+  var Remote = window.StarCatRemote;
+  var APP_VERSION = '0.1.6';
+  function track(name, props) { if (Telemetry) Telemetry.track(name, props); }
 
   var UNKNOWN = 0, STAR = 1, EMPTY = 2;
   var SAVE_KEY = 'starcat.save.v1';
@@ -256,6 +261,7 @@
     setMode(wantTut ? 'star' : 'x');
     refreshGame();
     save.stats.plays++; persist();
+    track('stage_start', { stage: p.no, size: p.size, stars: p.stars });
     // v0.1.5: 따라 하기 전에 "완성 예시 카드"를 먼저 띄우고, 「따라 해 보기 →」를 누르면 기존 5스텝 발바닥 튜토리얼 시작
     if (wantTut) openTutorialExample();
     else startTimer();
@@ -506,6 +512,7 @@
     game.tut = null;
     game.xAnimCells = [];
     save.tutorialDone = true; persist();
+    track('tutorial_skip', { where: 'bar' });
     sfx('tap');
     setMode('x');
     refreshGame();
@@ -587,6 +594,7 @@
     game.tutPending = false;
     game.tut = null;
     save.tutorialDone = true; persist();
+    track('tutorial_skip', { where: 'example' });
     sfx('tap');
     setMode('x');
     startTimer();
@@ -631,6 +639,7 @@
     var h = Engine.findHint(game.puzzle, game.marks);
     if (!h) { flashToast('더 알려줄 힌트가 없어요. 거의 다 왔어요!'); return; }
     game.hintUsed++; save.stats.hints++;
+    track('hint_used', { stage: game.puzzle.no, kind: h.kind || 'hint' });
     game.undo.push({ c: h.cell, prev: game.marks[h.cell] });
     game.marks[h.cell] = (h.action === 'place-star') ? STAR : EMPTY;
     game.animCell = h.cell; game.hintCell = h.cell;
@@ -671,6 +680,8 @@
       if ((save.twinkle[cj] || 1) < 2) { save.twinkle[cj] = 2; reward.upgradeCat = cj; }
     }
     persist();
+    track('stage_clear', { stage: p.no, rating: rating, hints: game.hintUsed, timeSec: game.elapsed });
+    if (wasTut) track('tutorial_complete', { stage: p.no });
     sfx('win'); haptic(30);
     Ads.noteClear();
     refreshGame();
@@ -789,7 +800,8 @@
       '<p style="margin-top:10px">칸을 탭하면 ×표시(빈칸 확정) · 모드를 바꿔 ★를 놓아요. 순환 모드는 × → ★ → 지우기 순서로 바뀌어요.</p>' +
       '<div class="modal-actions">' +
       (game && game.idx === 0 ? '<button type="button" class="btn ghost" id="rules-tutorial">✨ 따라 하기 튜토리얼</button>' : '') +
-      '<button type="button" class="btn primary" id="rules-close">알겠어요!</button></div>';
+      '<button type="button" class="btn primary" id="rules-close">알겠어요!</button></div>' +
+      '<p class="rules-version">스타캣 v' + APP_VERSION + '</p>';
     openModal(html, true);
     $('rules-close').addEventListener('click', closeModal);
     var rt = $('rules-tutorial');
@@ -872,6 +884,17 @@
     });
   }
 
+  // 원격 데이터(data/*.json)가 새 버전으로 갱신되면 화면을 다시 그린다 (로컬 번들은 그대로 폴백)
+  function onRemoteData() {
+    if (game && game.puzzle) {
+      var np = PUZZLES[game.idx];
+      if (np && !game.solved && np.size === game.puzzle.size) game.puzzle = np;
+      else if (!game.solved) { game = null; closeModal(); showScreen('home'); return; }
+    }
+    renderHome();
+    if (game && $('screen-game').classList.contains('active')) refreshGame();
+  }
+
   // 시작
   petPlay('idle');
   renderHome();
@@ -879,6 +902,10 @@
     openStage: function (i) { openStage(i); },
     state: function () { return { save: save, game: game, ui: ui }; },
     pet: function () { return { state: petState, frame: petFrame, taps: petTaps }; },
+    metrics: function () { var m = Telemetry ? Telemetry.metrics() : {}; if (Remote) m.data = Remote.status(); m.appVersion = APP_VERSION; return m; },
     closeModal: closeModal
   };
+  window.addEventListener('starcat:data', onRemoteData);
+  if (Telemetry) Telemetry.checkReturnDay();
+  if (Remote) Remote.init();
 })();

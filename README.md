@@ -1,10 +1,11 @@
-# 🐱 스타캣 StarCat — Star Battle 두뇌 퍼즐 PWA 프로토타입 v0.1.5
+# 🐱 스타캣 StarCat — Star Battle 두뇌 퍼즐 PWA 프로토타입 v0.1.6
 
 > 별을 모아 고양이 별자리 12종을 완성하는 Star Battle(별 2개) 계열 논리 퍼즐.
 > 순수 정적 파일(HTML/CSS/JS/SVG/WOFF2) · 런타임 번들 약 480KB · 오프라인 PWA.
 > ✨ v0.1.2: 스테이지 1 **인터랙티브 따라-누르기 튜토리얼** 추가.
 > ✨ v0.1.4: 홈 히어로 고양이 **아린이 살아 움직이는 스프라이트**로 — 평상시 idle 루프(별눈 깜빡임), **탭하면 손인사(waving) → 폴짝 점프(jumping) 1회 후 idle 복귀** + 작은 별가루 파티클.
 > ✨ v0.1.5: 스테이지 1 튜토리얼 시작 직전 **완성 예시 카드** — 스테이지 1 정답 배치를 그대로 미니 보드(★5·연한 ×·색깔 구역 경계)로 보여 주고, 큰 **`따라 해 보기 →`** 로 기존 발바닥 5스텝 튜토리얼 시작(작은 `건너뛰기` 링크로 일반 플레이).
+> ✨ v0.1.6: **원격 데이터 분리** — 별자리·난이도를 `data/puzzles.json` · `data/constellations.json` · `data/manifest.json`(`version`·`updatedAt`·`minAppVersion`)으로 분리해 스토어 재심사 없이 갱신 가능. `js/puzzles.js` · `js/constellations.js`는 로컬 폴백으로 유지(오프라인/실패 100% 동작). `js/remote-data.js`가 온라인 시 `data/manifest.json`을 `cache:'no-store'`로 확인해 새 버전이면 `localStorage` 캐시에 반영. **초경량 지표·에러 훅** `js/telemetry.js` — 외부 추적 SDK 없이 로컬 링버퍼(`stage_start`·`stage_clear`·`tutorial_complete`·`tutorial_skip`·`hint_used`·`return_day`) + `window.error`/`unhandledrejection` 최근 30건 보관, `window.__starcat.metrics()`로 확인, 규칙 모달 하단 작은 버전 표기(`v0.1.6`).
 >
 > ⚠️ **프로토타입 데모 버전**입니다. 광고는 **AdMob 테스트 목업** 상태(SDK 미연동)라 실제 광고가 나오지 않으며, 결제·수집·계정 기능이 없습니다.
 >
@@ -28,14 +29,18 @@ python3 -m http.server 8080     # → http://localhost:8080
 | `fonts/starcat-hand.woff2`, `fonts/OFL.txt` | 제목용 손글씨 웹폰트 — 나눔손글씨 펜(Nanum Pen, SIL OFL 1.1)을 앱에 쓰인 글자만으로 서브셋해 자체 호스팅(약 76KB, 오프라인 포함). 고딕은 기기 시스템/설치 폰트 사용 |
 | `assets/arin_sheet.webp` | 홈 히어로용 **아린 스프라이트 시트** — 1152×624, 192×208 셀 6열×3행(무손실 WebP 약 265KB). `work/pets/arin/spritesheet.webp`(8×9)에서 홈에 쓰는 3행만 크롭: row 0 idle(6프레임·루프) / row 1 waving(4프레임) / row 2 jumping(5프레임). 배경 달·별빛 후광은 `index.html` `.hero-sky` SVG가 담당 |
 | `js/engine.js` | **퍼즐 엔진** — Star Battle 생성기 · 제약 전파 솔버 · 유일해 카운터 · 집중(counting) 논리 기법 · 논리 힌트 · 판정 |
-| `js/puzzles.js` | 사전 생성 **24스테이지**(5×5·1★ / 6×6·1★ / 8×8·2★ / 10×10·2★ ×6). 전부 유일해·연결성·힌트 완주·**논리 풀이 가능** 검증 |
-| `js/constellations.js` | 고양이 별자리 12종 데이터 + 초경량 SVG 렌더러 |
+| `js/puzzles.js` | 사전 생성 **24스테이지** 로컬 폴백 번들(5×5·1★ / 6×6·1★ / 8×8·2★ / 10×10·2★ ×6). 전부 유일해·연결성·힌트 완주·**논리 풀이 가능** 검증. 런타임엔 `data/puzzles.json`이 우선 |
+| `js/constellations.js` | 고양이 별자리 12종 로컬 폴백 번들 + 초경량 SVG 렌더러 (런타임엔 `data/constellations.json` 우선) |
+| `data/manifest.json` · `data/puzzles.json` · `data/constellations.json` | **v0.1.6 원격 데이터**(`tools/export_data.py`가 로컬 번들에서 생성). manifest = `version` · `updatedAt` · `minAppVersion` |
+| `js/remote-data.js` | **v0.1.6 원격 데이터 로더(65줄)** — 온라인 시 `data/manifest.json` `cache:'no-store'` 확인 → 새 버전이면 `data/*.json` 받아 `localStorage` 캐시 반영 + `starcat:data` 이벤트. 실패/오프라인 시 로컬 번들 즉시 폴백 |
+| `js/telemetry.js` | **v0.1.6 초경량 지표·에러 훅(55줄)** — 외부 추적 SDK 없음. `localStorage` 로컬 링버퍼(최근 120이벤트·에러 30건) + 선택형 익명 카운터 엔드포인트(`CONFIG.endpoint` 빈 값이면 전송 0). `window.error`·`unhandledrejection` 자동 포착 + 콘솔 요약 |
 | `js/ads.js` | **광고 자리 목업**(테스트 모드) — 보상형(힌트·별가루 2배) / 전면(Lv11+, 3레벨당 1회). AdMob 교체 지점 주석 |
 | `js/app.js` | 화면 전환·보드 SVG 렌더·탭 모드·Undo·힌트·승리·저장(localStorage)·WebAudio 효과음·SW 등록 · **스테이지 1 따라-누르기 튜토리얼**(5스텝 말풍선·황금 링/고양이 발바닥 하이라이트·자동 × 애니메이션·건너뛰기·규칙 모달 재생) · **완성 예시 카드**(v0.1.5 — 정답 배치 미니 보드 SVG, `따라 해 보기 →`/`건너뛰기`) · **홈 아린 스프라이트 플레이어**(idle ≈4.3fps 루프, 탭 시 waving→jumping→idle, 별가루 파티클) |
-| `manifest.json`, `sw.js`, `icons/`, `assets/` | PWA (standalone, 192/512/maskable PNG, apple-touch 180, 오프라인 precache 16개 · `sw.js` VERSION `starcat-v0.1.5`) |
+| `manifest.json`, `sw.js`, `icons/`, `assets/` | PWA (standalone, 192/512/maskable PNG, apple-touch 180, 오프라인 precache 21개 · `sw.js` VERSION `starcat-v0.1.6`, `data/*`는 네트워크 우선/오프라인 캐시 폴백) |
 | `tools/generate_puzzles.html`, `tools/run_forge.py` | 빌드타임 퍼즐 공장(Playwright로 JS 엔진을 실행해 `js/puzzles.js` 생성·삼중 검증) |
+| `tools/export_data.py` | **v0.1.6** `js/puzzles.js`·`js/constellations.js` → `data/*.json` + `data/manifest.json` 생성 |
 | `tools/_forge_stages.json` | 공장 중간 출력(24판 원본 JSON) |
-| `tests/test_engine.html`, `tests/run_tests.py`, `tests/fonts.conf` | 엔진 테스트 페이지 + 통합 검증(UI·PWA·오프라인·스크린샷). `fonts.conf`는 샌드박스 렌더 전용(배포 제외) |
+| `tests/test_engine.html`, `tests/run_tests.py`, `tests/fonts.conf` | 엔진 테스트 페이지 + 통합 검증(엔진 195 · UI/PWA 152항목: 원격 데이터 로더·텔레메트리·에러 캡처·오프라인·스크린샷). `fonts.conf`는 샌드박스 렌더 전용(배포 제외) |
 | `tests/last_report.json` | 최근 테스트 리포트 |
 | `icons/build_icons.py` | SVG → PNG 아이콘 렌더 |
 | `preview_home.png`, `preview_game.png` | 390×844(DIP, DPR2) 검수 스크린샷 |
@@ -69,8 +74,9 @@ python3 -m http.server 8080     # → http://localhost:8080
 # (샌드박스) Chromium 라이브러리 경로 지정
 export LD_LIBRARY_PATH=/workspace/.chrome-libs/lib
 python3 tools/run_forge.py      # 24스테이지 생성 → js/puzzles.js (유일해·규칙·연결성 삼중 검증)
+python3 tools/export_data.py    # js/*.js → data/*.json + data/manifest.json (v0.1.6 원격 데이터)
 python3 icons/build_icons.py    # 아이콘 PNG 재생성
-python3 tests/run_tests.py      # 엔진 195 + UI/PWA 125 항목 + 스크린샷 캡처
+python3 tests/run_tests.py      # 엔진 195 + UI/PWA 152 항목 + 스크린샷 캡처
 ```
 
 ### 생성 방식 요약
@@ -93,5 +99,5 @@ python3 tests/run_tests.py      # 엔진 195 + UI/PWA 125 항목 + 스크린샷 
 - **저장소**: https://github.com/kjh8078/starcat-pwa (public) · **사이트**: https://kjh8078.github.io/starcat-pwa/
 - Pages 설정: `main` 브랜치 `/` 루트. 배포 브랜치에는 런타임 파일만 올립니다 — `index.html`, `css/`, `js/`, `icons/`(build_icons.py 제외), `fonts/`, `assets/`, `manifest.json`, `sw.js`, `README.md`.
 - 개발·검증 파일(`tools/`, `tests/`, `PLAN_2WEEK.md`, `preview_*.png`)은 배포 브랜치에 올리지 않습니다.
-- 모든 경로가 **상대 경로**(`./js/…`)라 `https://<user>.github.io/<repo>/` 하위 경로에서 그대로 동작하며, Service Worker(`sw.js`, `starcat-v0.1.5`)가 앱 셸·손글씨 폰트·아린 스프라이트까지 미리 캐시합니다.
+- 모든 경로가 **상대 경로**(`./js/…`)라 `https://<user>.github.io/<repo>/` 하위 경로에서 그대로 동작하며, Service Worker(`sw.js`, `starcat-v0.1.6`)가 앱 셸·손글씨 폰트·아린 스프라이트·원격 데이터까지 미리 캐시합니다.
 - 수정 후 재배포: 런타임 파일을 바꿔 커밋·푸시 → `sw.js`의 `VERSION`을 올리면 폰 캐시가 갱신됩니다.

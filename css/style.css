@@ -323,6 +323,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .rules-list li .ri { flex: 0 0 54px; height: 54px; border-radius: 12px; background: rgba(14, 10, 40, .7); display: grid; place-items: center; overflow: hidden; }
 .rules-list li .ri svg { width: 100%; height: 100%; display: block; }
 .rules-list b { color: var(--gold); }
+.rules-version { margin: 10px 0 0 !important; text-align: center; font-size: 10px !important; letter-spacing: .04em; color: rgba(255,255,255,.42) !important; }
 
 .win-cat { display: flex; flex-direction: column; align-items: center; margin: 2px 0 6px; }
 .win-cat .wc-art { width: 176px; height: 166px; }

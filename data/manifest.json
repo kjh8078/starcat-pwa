@@ -1,0 +1,14 @@
+{
+  "version": "2026.12.20.1",
+  "updatedAt": "2026-12-20T13:25:54+09:00",
+  "minAppVersion": "0.1.6",
+  "appVersion": "0.1.6",
+  "files": {
+    "puzzles": "data/puzzles.json",
+    "constellations": "data/constellations.json"
+  },
+  "counts": {
+    "puzzles": 24,
+    "constellations": 12
+  }
+}

@@ -1,7 +1,7 @@
 /* 스타캣 StarCat — Service Worker (오프라인 PWA 캐시)
  * 전략: 설치 시 앱 셸 전체를 캐시(precache) → 요청은 캐시 우선(stale-while-revalidate).
  * GitHub Pages 하위 경로(/repo/)에서도 동작하도록 모든 경로는 상대 경로를 쓴다. */
-var VERSION = 'starcat-v0.1.5';
+var VERSION = 'starcat-v0.1.6';
 var ASSETS = [
   './',
   './index.html',
@@ -12,7 +12,12 @@ var ASSETS = [
   './js/puzzles.js',
   './js/constellations.js',
   './js/ads.js',
+  './js/telemetry.js',
+  './js/remote-data.js',
   './js/app.js',
+  './data/manifest.json',
+  './data/puzzles.json',
+  './data/constellations.json',
   './manifest.json',
   './icons/icon.svg',
   './icons/icon-192.png',
@@ -41,6 +46,19 @@ self.addEventListener('fetch', function (event) {
   var url;
   try { url = new URL(req.url); } catch (e) { return; }
   if (url.origin !== self.location.origin) return;
+
+  // v0.1.6: 원격 데이터(data/*)는 항상 네트워크 우선 → 최신 manifest/data 를 받고, 오프라인일 때만 캐시로 폴백
+  if (url.pathname.indexOf('/data/') !== -1) {
+    event.respondWith(
+      fetch(req).then(function (res) {
+        if (res && res.ok) { var copy = res.clone(); caches.open(VERSION).then(function (c) { c.put(req, copy); }); }
+        return res;
+      }).catch(function () {
+        return caches.open(VERSION).then(function (c) { return c.match(req, { ignoreSearch: true }); }).then(function (hit) { return hit || Response.error(); });
+      })
+    );
+    return;
+  }
 
   event.respondWith(
     caches.open(VERSION).then(function (cache) {
