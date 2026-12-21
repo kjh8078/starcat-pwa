@@ -1,13 +1,11 @@
 /* ═══════════════════════════════════════════════════════════════
-   스타캣 StarCat v0.6.1 — 사단 피드백 반영 패치 (키링·쭤니·앵두)
-   - 1판 클리어 시 이미 해금된 아린 도감 중복 문구 제거 → 첫 별자리 축하 문구
-   - 별가루 쓰임새·냥솔 예고·하트 60분 회복·아이템 3종 사용 시점 1줄 안내 보강
-   - 클리어 모달: 다음 스테이지 → 주 CTA 먼저 · 광고 별가루 2배는 보조 버튼(아래)
-   - 교환소 가격 역전 정상화: 별의 나침반 60 → 30 (달빛 돋보기 40 아래)
-   - × 와 발자국 용어 통일 (× 발자국 · 자동 발자국(×) · ↻ 발자국/★)
-   - 1~5판 면제 구간 아린의 방울 흐림·잠금 배지(6판부터) 사전 표시
-   - 상점 스토어 준비 중 접기(기본 숨김, STORE_PREVIEW=false) · shop-msg 상단 고정 · 친구 초대 보상 예고 1줄
-   - v0.6.0 핵심 기능·starcat.save.v1 하위 호환 전부 보존
+   스타캣 StarCat v0.6.2 — 벤치마킹 기반 경제·UX 재설계
+   - 목업 광고 개발 문구 CONFIG.debug(기본 false) 뒤로 분리
+   - 토스트 생명주기 clearToasts() 신설 (전환·리셋·모달·승리 시 잔류 차단)
+   - 조사 유틸 josa(word, pair) 적용 · 기호 폰트 스택 .sym 분리
+   - 파밍 상한: 첫 클리어 12(+3★5) / 재클리어 3(첫 3★만 +5) / 일일 15·2 / 반복 일일 캡 30 / 광고 2배 첫·일일첫 3회 / 광고 하트 5회
+   - 상점 버튼 대비 개선 (#1e1740 + currentColor) · 클리어 모달 다음 별자리 예고 1줄(실루엣+이름 가림)
+   - 기존 보존 항목 및 starcat.save.v1 하위 호환 전부 유지
    ═══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
@@ -23,17 +21,43 @@
   var Icons = window.StarCatIcons;
   var AudioEng = window.StarCatAudio;
   function ico(name, cls) { return Icons ? Icons.svg(name, cls) : ''; }
-  var APP_VERSION = '0.6.1';
+  function sym(ch) { return '<span class="sym">' + ch + '</span>'; }
+  var josa = window.StarCatJosa || (function () {
+    var PAIRS = { '은/는': ['은', '는'], '이/가': ['이', '가'], '을/를': ['을', '를'], '와/과': ['과', '와'], '과/와': ['과', '와'] };
+    return function (word, pair) {
+      var s = String(word || '').replace(/[\s」』"'”’)\]]+$/g, '');
+      var hasBatchim = false;
+      if (s.length > 0) {
+        var code = s.charCodeAt(s.length - 1);
+        if (code >= 0xAC00 && code <= 0xD7A3) hasBatchim = ((code - 0xAC00) % 28) !== 0;
+      }
+      var forms = PAIRS[pair];
+      if (!forms) {
+        var parts = String(pair || '').split('/');
+        forms = [parts[0] || '', parts[1] || parts[0] || ''];
+      }
+      return hasBatchim ? forms[0] : forms[1];
+    };
+  })();
+  function maskCatName(name) {
+    var s = String(name || '');
+    if (s.length <= 1) return '?';
+    return s.charAt(0) + '?'.repeat(s.length - 1);
+  }
+  var APP_VERSION = '0.6.2';
   var STORE_PREVIEW = false; // 실연동 전 스토어 상품 UI 숨김 (Google Play 심사 리젝트 방지 · 내부 검수 시 true)
 
-  /* ═══════════ v0.6.1 밸런스 상수 ═══════════
+  /* ═══════════ v0.6.2 밸런스 상수 ═══════════
    * 하트: 최대 9 · 오답/충돌 -1 · 1~5판 및 일일 퍼즐 면제 · 60분마다 +1 · 자정 초기화 폐지
-   * 별가루 보상: 일반 클리어 +12 (★★★ 보너스 +5 = 최대 +17) · 일일 퍼즐 첫 클리어 +15 / 재도전 +5
+   * 별가루 보상: 첫 클리어 +12 (첫 ★★★ 보너스 +5 = 최대 +17) · 재클리어 +3 (첫 ★★★ 달성 시만 +5)
+   *            일일 첫 클리어 +15 · 일일 재도전 +2 · 반복 보상(재클리어+일일재도전) 일일 캡 30
+   * 광고 일일 상한: 별가루 2배(첫 클리어·일일 첫 클리어만) 3회/일 · 하트 +2 5회/일
    * 별가루 교환소 5종: 힌트권 20 · 하트 가득 회복 30 · 별의 나침반 30 · 달빛 돋보기 40 · 아린의 방울 40
    * 보물상자 3의 배수 순환: 3→compass, 6→magnifier, 9→shield ... */
   var BALANCE = {
     hearts: { max: 9, exemptThroughStage: 5, recoverMinutes: 60, adReward: 2, midnightReset: false },
-    dustReward: { clear: 12, threeStarBonus: 5, dailyFirst: 15, dailyRetry: 5 },
+    dustReward: { clear: 12, reClear: 3, threeStarBonus: 5, dailyFirst: 15, dailyRetry: 2, repeatDailyCap: 30 },
+    adCaps: { dust2xDaily: 3, heartDaily: 5 },
     dustShop: { hintTicketCost: 20, heartRefillCost: 30, magnifierCost: 40, shieldCost: 40, compassCost: 30 },
     items: { maxStack: 99, chestCycle: ['compass', 'magnifier', 'shield'], noMissCycle: ['magnifier', 'shield', 'compass'], noMissNeed: 3, compassMinCells: 3 },
     coach: { minMs: 3500, idleHintMs: 60000, maxAutoHints: 2, cooldownsMs: [30000, 90000] },
@@ -110,6 +134,8 @@
       dailyCleared: {},
       starDust: 0,
       hintTickets: 0,
+      dustFarmDay: { date: '', earned: 0 },
+      adCaps: { date: '', dust2x: 0, heart: 0 },
       hearts: { count: BALANCE.hearts.max, updatedAt: 0 },
       streak: { count: 0, last: '', weekStart: '', weekDays: [], freezes: 1, freezeAskedDate: '' },
       settings: { sound: true, bgm: true, sfx: true, autoX: BALANCE.autoXDefault, bgmTheme: 'dawn', lastBgm: true, lastSfx: true },
@@ -133,11 +159,13 @@
         if (!Object.prototype.hasOwnProperty.call(s.cleared, k)) continue;
         rec = s.cleared[k];
         if (isPlainObj(rec)) {
+          var clRating = clampInt(rec.rating, 1, 3, 1);
           cleared[k] = {
-            rating: clampInt(rec.rating, 1, 3, 1),
+            rating: clRating,
             timeSec: clampInt(rec.timeSec, 0, 86400, 0),
             hints: clampInt(rec.hints, 0, 999, 0),
-            at: typeof rec.at === 'string' ? rec.at.slice(0, 20) : ''
+            at: typeof rec.at === 'string' ? rec.at.slice(0, 20) : '',
+            threeStarClaimed: rec.threeStarClaimed === true || clRating >= 3
           };
         }
       }
@@ -205,6 +233,10 @@
     var refIn = isPlainObj(s.referral) ? s.referral : {};
     var refCode = typeof refIn.code === 'string' ? refIn.code.trim().toUpperCase().slice(0, 16) : '';
     var refEntered = typeof refIn.enteredCode === 'string' ? refIn.enteredCode.trim().toUpperCase().slice(0, 16) : '';
+    var farmIn = isPlainObj(s.dustFarmDay) ? s.dustFarmDay : {};
+    var farmDate = (typeof farmIn.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(farmIn.date)) ? farmIn.date : '';
+    var adCapsIn = isPlainObj(s.adCaps) ? s.adCaps : {};
+    var adCapsDate = (typeof adCapsIn.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(adCapsIn.date)) ? adCapsIn.date : '';
 
     return {
       v: 1,
@@ -213,6 +245,15 @@
       dailyCleared: dailyCleared,
       starDust: clampInt(s.starDust, 0, 9999999, 0),
       hintTickets: clampInt(s.hintTickets, 0, 9999, 0),
+      dustFarmDay: {
+        date: farmDate,
+        earned: clampInt(farmIn.earned, 0, BALANCE.dustReward.repeatDailyCap, 0)
+      },
+      adCaps: {
+        date: adCapsDate,
+        dust2x: clampInt(adCapsIn.dust2x, 0, BALANCE.adCaps.dust2xDaily, 0),
+        heart: clampInt(adCapsIn.heart, 0, BALANCE.adCaps.heartDaily, 0)
+      },
       hearts: {
         count: clampInt(heartsIn.count, 0, BALANCE.hearts.max, BALANCE.hearts.max),
         updatedAt: clampInt(heartsIn.updatedAt, 0, 4102444800000, 0)
@@ -263,6 +304,21 @@
   try { save = normalizeSave(JSON.parse(localStorage.getItem(SAVE_KEY) || 'null')); }
   catch (e) { save = defaultSave(); }
   function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
+
+  function syncDustFarmDay(todayStr) {
+    var today = todayStr || dateStr(new Date());
+    if (!save.dustFarmDay || save.dustFarmDay.date !== today) {
+      save.dustFarmDay = { date: today, earned: 0 };
+    }
+    return save.dustFarmDay;
+  }
+  function syncAdCaps(todayStr) {
+    var today = todayStr || dateStr(new Date());
+    if (!save.adCaps || save.adCaps.date !== today) {
+      save.adCaps = { date: today, dust2x: 0, heart: 0 };
+    }
+    return save.adCaps;
+  }
 
   // ── 진행 데이터 base64 내보내기 / 불러오기 (SC1: 유지) ──
   function toBase64Utf8(str) {
@@ -618,7 +674,7 @@
         '<button type="button" class="store-toggle" id="btn-store-info" aria-expanded="false">' +
         '<span class="store-toggle-ico">' + ico('store') + '</span>' +
         '<span class="store-toggle-text"><b>스토어 준비 중</b><small>Google Play 출시 후 열려요</small></span>' +
-        '<span class="store-caret" aria-hidden="true">▾</span></button>' +
+        '<span class="store-caret sym" aria-hidden="true">▾</span></button>' +
         '<div class="store-info hidden" id="store-info">' +
         '<p class="store-sub">Google Play 출시 후 인앱 상품 구매와 구매 복원이 연결돼요. 지금은 별가루 교환과 친구 초대만 이용할 수 있어요.</p></div>' +
         '<div class="store-foot">' +
@@ -720,20 +776,28 @@
 
   function openHeartRecoveryModal(reason, pose) {
     syncHearts();
+    var caps = syncAdCaps();
     var heartArin = pose === 'pout' ? './assets/arin/arin_pout.png?v=' + APP_VERSION : './assets/arin/arin_sleep.png?v=' + APP_VERSION;
     var isFull = save.hearts.count >= BALANCE.hearts.max;
+    var heartCapLeft = Math.max(0, BALANCE.adCaps.heartDaily - caps.heart);
+    var heartCapReached = heartCapLeft <= 0;
     var noAds = isNoAdsOwned();
     var adRewardAmt = BALANCE.hearts.adReward;
+    var adDisabled = isFull || heartCapReached;
     var adBtnLabel = isFull
       ? (noAds ? '광고 제거 적용 중 · 하트 가득' : '광고 보고 하트 +' + adRewardAmt + ' (이미 가득)')
-      : (noAds ? '광고 제거 적용 중 · 하트 +' + adRewardAmt + ' 받기' : '광고 보고 하트 +' + adRewardAmt);
+      : heartCapReached
+        ? '오늘 광고 하트 회복을 다 받았어요 (' + caps.heart + '/' + BALANCE.adCaps.heartDaily + '회)'
+        : (noAds
+          ? '광고 제거 적용 중 · 하트 +' + adRewardAmt + ' 받기 (오늘 ' + heartCapLeft + '회 남음)'
+          : '광고 보고 하트 +' + adRewardAmt + ' (오늘 ' + heartCapLeft + '회 남음)');
     var html = '<div class="modal-head"><img class="modal-arin" src="' + heartArin + '" alt="" aria-hidden="true"><h2>' + ico('heartOff') + ' 하트 회복</h2></div>' +
       '<div class="shop-wallet"><span>' + ico('heart') + ' 하트 ' + save.hearts.count + '/' + BALANCE.hearts.max + '</span><span>' + ico('sparkle') + ' 별가루 ' + save.starDust + '</span></div>' +
       '<p style="margin-top:8px" id="heart-reason"></p>' +
       '<p>하트는 <b>' + BALANCE.hearts.recoverMinutes + '분마다 1개씩</b> 자동으로 회복돼요.' +
       (!isFull ? ' 다음 하트까지 약 <b>' + nextHeartInMin() + '분</b> 남았어요.' : ' 이미 하트가 가득해요.') + '</p>' +
       '<div class="modal-actions modal-actions-col">' +
-      '<button type="button" class="btn ad-reward-btn" id="heart-ad"' + (isFull ? ' disabled' : '') + '>' + ico(noAds ? 'heart' : 'play') + ' <span id="heart-ad-label">' + adBtnLabel + '</span></button>' +
+      '<button type="button" class="btn ad-reward-btn" id="heart-ad"' + (adDisabled ? ' disabled' : '') + '>' + ico(noAds ? 'heart' : 'play') + ' <span id="heart-ad-label">' + adBtnLabel + '</span></button>' +
       '<button type="button" class="btn primary" id="heart-dust">' + ico('sparkle') + ' 별가루 ' + BALANCE.dustShop.heartRefillCost + '개로 가득 회복</button>' +
       '<button type="button" class="btn ghost" id="heart-practice">' + ico('moon') + ' 하트 면제 1~' + BALANCE.hearts.exemptThroughStage + '판 연습하기</button>' +
       '<button type="button" class="btn ghost" id="heart-daily">' + ico('calendar') + ' 오늘의 퍼즐 풀기 (하트 면제)</button>' +
@@ -750,8 +814,14 @@
           openHeartRecoveryModal('하트가 이미 가득해요.', pose);
           return;
         }
+        var curCaps = syncAdCaps();
+        if (curCaps.heart >= BALANCE.adCaps.heartDaily) {
+          openHeartRecoveryModal('오늘 광고 하트 회복(' + BALANCE.adCaps.heartDaily + '회)을 다 받았어요.', pose);
+          return;
+        }
         // 광고 제거 구매 완료 상태: 광고 없이 즉시 보상 지급 (이번 RC 빌드에서는 도달 불가 경로)
         if (isNoAdsOwned()) {
+          curCaps.heart++;
           var addedNoAd = grantHearts(adRewardAmt, 'no_ads_reward');
           if ($('screen-home').classList.contains('active')) renderHome();
           sfx('star');
@@ -766,12 +836,18 @@
         Ads.showRewarded('heart').then(function (res) {
           heartAdBusy = false;
           if (res && res.completed) {
+            var latestCaps = syncAdCaps();
+            if (latestCaps.heart >= BALANCE.adCaps.heartDaily) {
+              openHeartRecoveryModal('오늘 광고 하트 회복(' + BALANCE.adCaps.heartDaily + '회)을 다 받았어요.', pose);
+              return;
+            }
+            latestCaps.heart++;
             var added = grantHearts(adRewardAmt, 'ad');
             if ($('screen-home').classList.contains('active')) renderHome();
             sfx('star');
-            track('ad_reward_heart', { added: added, left: save.hearts.count });
-            note('광고 보상으로 하트 +' + added + '을 받았어요!');
+            track('ad_reward_heart', { added: added, left: save.hearts.count, dailyCount: latestCaps.heart });
             openHeartRecoveryModal('하트 +' + added + '이 회복되었어요! (현재 ' + save.hearts.count + '/' + BALANCE.hearts.max + ')', 'sleep');
+            note('광고 보상으로 하트 +' + added + '을 받았어요!');
           } else {
             heartAdBtn.disabled = false;
             if (lbl) lbl.textContent = adBtnLabel;
@@ -850,7 +926,7 @@
       row('snd-sfx', '효과음 (SFX)', sfxOn) +
       '<div class="bgm-now-row">' +
       '<span class="bgm-now-text" id="bgm-now">' + (bgmOn ? '지금 흐르는 음악: ' + aState.themeName : 'BGM이 꺼져 있어요') + '</span>' +
-      '<button type="button" class="btn ghost bgm-next-btn" id="btn-bgm-next"' + (bgmOn ? '' : ' disabled') + '>다음 곡 ▶</button>' +
+      '<button type="button" class="btn ghost bgm-next-btn" id="btn-bgm-next"' + (bgmOn ? '' : ' disabled') + '>다음 곡 ' + sym('▶') + '</button>' +
       '</div></div>' +
       '<div class="settings-sec"><h3>데이터</h3><div class="settings-btn-row">' +
       '<button type="button" class="btn ghost block" id="btn-backup">' + ico('save') + ' 데이터 백업 · 복원</button>' +
@@ -1117,7 +1193,7 @@
     if (lineEl) {
       if (freshUser) lineEl.textContent = '오늘 밤 별을 모아 볼까요?';
       else if (next < 0) lineEl.textContent = '별자리를 모두 모았어요!';
-      else if (nc) lineEl.textContent = '다음엔 「' + nc.cat.name + '」이 기다려요';
+      else if (nc) lineEl.textContent = '다음엔 「' + nc.cat.name + '」' + josa(nc.cat.name, '이/가') + ' 기다려요';
       else lineEl.textContent = '별자리를 모두 모았어요!';
     }
     var fillEl = $('home-progress-fill'), lblEl = $('home-progress-label');
@@ -1160,7 +1236,7 @@
 
   function ratingHtml(r) {
     var h = '';
-    for (var i = 0; i < 3; i++) h += i < r ? '★' : '<span class="dim">★</span>';
+    for (var i = 0; i < 3; i++) h += i < r ? sym('★') : '<span class="dim sym">★</span>';
     return h;
   }
 
@@ -1184,7 +1260,7 @@
         var done = save.streak.weekDays.indexOf(ds) !== -1;
         cells += '<div class="wk-day' + (done ? ' done' : '') + (ds === today ? ' today' : '') + '">' +
           '<span>' + WEEKDAY_LABELS[d] + '</span>' +
-          '<span class="wk-mark">' + (done ? '★' : '·') + '</span></div>';
+          '<span class="wk-mark">' + (done ? sym('★') : '·') + '</span></div>';
       }
       wkEl.innerHTML = '<div class="wk-top"><span class="wk-title">' + ico('flame') + ' ' + goalText + '</span>' +
         '<span class="wk-freeze">' + ico('freeze') + ' 동결권 ' + save.streak.freezes + '개</span></div>' +
@@ -1262,8 +1338,8 @@
     Cats.list.forEach(function (cat, i) {
       var tw = save.twinkle[i] || 0, unlocked = isCatUnlocked(i);
       var twHtml = unlocked
-        ? (tw >= 1 ? '✦'.repeat(Math.min(tw, 2)) + '✧'.repeat(Math.max(0, 2 - tw)) : '✦✧')
-        : '☆☆';
+        ? sym(tw >= 1 ? '✦'.repeat(Math.min(tw, 2)) + '✧'.repeat(Math.max(0, 2 - tw)) : '✦✧')
+        : sym('☆☆');
       var subtitle = unlocked
         ? (i === 0 && tw === 0 ? cat.title + ' · 함께하는 친구' : cat.title)
         : ('스테이지 ' + (i + 1) + ' 클리어 시 해금');
@@ -1279,6 +1355,7 @@
   }
 
   function switchView(name) {
+    clearToasts();
     if (name !== 'home' && name !== 'map' && name !== 'collection') name = 'home';
     ui.view = name;
     var sh = $('screen-home');
@@ -1311,12 +1388,13 @@
       save.inventory.shield = Math.min(BALANCE.items.maxStack, save.inventory.shield + 1);
       game.shieldArmed = false;
       persist();
-      note('미사용 아린의 방울을 돌려받았어요!');
+      return true;
     }
+    return false;
   }
 
   function showScreen(name) {
-    if (name === 'home') refundUnusedShieldIfLeaving();
+    var shieldRefunded = (name === 'home') && refundUnusedShieldIfLeaving();
     $('screen-home').classList.toggle('active', name === 'home');
     $('screen-game').classList.toggle('active', name === 'game');
     var tb = $('tabbar');
@@ -1328,6 +1406,7 @@
       if (Remote && Remote.applyPending) Remote.applyPending();
       renderHome();
       switchView(ui.view);
+      if (shieldRefunded) note('미사용 아린의 방울을 돌려받았어요!');
     }
   }
 
@@ -1532,6 +1611,7 @@
   }
 
   function makeNewGameState(idx, p, isDaily, wantTut) {
+    clearToasts();
     var now = Date.now();
     return {
       idx: idx, isDaily: !!isDaily, puzzle: p,
@@ -1554,6 +1634,7 @@
     var p = getDailyPuzzle(today);
     if (!p) { note('오늘의 퍼즐을 준비하지 못했어요. 잠시 후 다시 시도해 주세요.'); return; }
     if (!heartsGate(p)) return;
+    clearToasts();
     game = makeNewGameState(-1, p, true, false);
     showScreen('game');
     setZoom(false);
@@ -1577,6 +1658,7 @@
     if (!p) { note('스테이지 정보를 찾을 수 없어요.'); return; }
     if (!isUnlocked(idx)) { note('이전 스테이지를 먼저 클리어해야 열려요!'); return; }
     if (!heartsGate(p)) return;
+    clearToasts();
     var wantTut = (opts && typeof opts.tutorial === 'boolean') ? opts.tutorial : (idx === 0 && !save.tutorialDone);
     game = makeNewGameState(idx, p, false, wantTut);
 
@@ -1924,7 +2006,7 @@
     if (cnt <= 0) {
       sfx('tap');
       var cost = BALANCE.dustShop[meta.costKey];
-      openShopModal(meta.name + '이(가) 없어요! 별가루 ' + cost + '개로 바꿀 수 있어요.', 'err', id);
+      openShopModal(meta.name + josa(meta.name, '이/가') + ' 없어요! 별가루 ' + cost + '개로 바꿀 수 있어요.', 'err', id);
       return;
     }
     // 첫 사용 1회 확인 모달 (오터치 방지)
@@ -2157,7 +2239,7 @@
       '<div class="modal-head example-head"><img class="modal-arin" src="./assets/arin/arin_wave.png?v=' + APP_VERSION + '" alt="" aria-hidden="true"><h2>이렇게 놓으면 성공!</h2></div>' +
       '<div class="example-board" id="example-board">' + tutorialExampleSvg(p) + '</div>' +
       '<p class="example-lead">' + lead + '</p>' +
-      '<button type="button" class="btn primary block example-go" id="btn-example-go">따라 해 보기 →</button>' +
+      '<button type="button" class="btn primary block example-go" id="btn-example-go">따라 해 보기 ' + sym('→') + '</button>' +
       '<button type="button" class="example-skip" id="btn-example-skip">건너뛰기</button>' +
       '</div>';
     openModal(html, false);
@@ -2437,6 +2519,7 @@
 
   function onWin() {
     if (!game || game.solved) return;
+    clearToasts();
     game.solved = true;
     game.shieldArmed = false;
     game.coach = null;
@@ -2447,6 +2530,7 @@
     var p = game.puzzle;
     var rating = game.hintUsed === 0 ? 3 : (game.hintUsed === 1 ? 2 : 1);
     ui.justCleared = true;
+    var today = dateStr(new Date());
 
     if (game.isDaily) {
       var prevDaily = save.dailyCleared[p.date];
@@ -2457,27 +2541,56 @@
         hints: prevDaily ? Math.min(prevDaily.hints || 99, game.hintUsed) : game.hintUsed,
         seed: p.seed || 0
       };
-      var dustGain = firstToday ? BALANCE.dustReward.dailyFirst : BALANCE.dustReward.dailyRetry;
+      var dustGain = 0;
+      var farmCapReached = false;
+      if (firstToday) {
+        dustGain = BALANCE.dustReward.dailyFirst;
+      } else {
+        var farmD = syncDustFarmDay(today);
+        var remainD = Math.max(0, BALANCE.dustReward.repeatDailyCap - farmD.earned);
+        dustGain = Math.min(BALANCE.dustReward.dailyRetry, remainD);
+        farmD.earned += dustGain;
+        farmCapReached = (dustGain < BALANCE.dustReward.dailyRetry || farmD.earned >= BALANCE.dustReward.repeatDailyCap);
+      }
       save.starDust += dustGain;
       touchStreak();
       persist();
-      track('daily_clear', { date: p.date, rating: rating, hints: game.hintUsed, timeSec: game.elapsed, dustGain: dustGain });
+      track('daily_clear', { date: p.date, rating: rating, hints: game.hintUsed, timeSec: game.elapsed, dustGain: dustGain, firstToday: firstToday, farmCapReached: farmCapReached });
       sfx('win'); haptic(30);
       refreshGame();
-      openWinModal({ newCat: -1, upgradeCat: -1, rating: rating, isDaily: true, dustGain: dustGain, threeStarBonus: 0, dailyCat: (p.seed || 0) % Cats.list.length, itemRewards: [] });
+      openWinModal({
+        newCat: -1, upgradeCat: -1, rating: rating, isDaily: true,
+        dustGain: dustGain, threeStarBonus: 0, dailyCat: (p.seed || 0) % Cats.list.length,
+        itemRewards: [], eligibleFor2x: firstToday, farmCapReached: farmCapReached
+      });
+      if (farmCapReached) note('오늘 반복 보상은 다 받았어요');
       return;
     }
 
-    var isFirstClear = !save.cleared[p.id];
     var prev = save.cleared[p.id];
+    var isFirstClear = !prev;
+    var hadThreeStar = !!(prev && (prev.threeStarClaimed === true || (prev.rating || 0) >= 3));
+    var firstThreeStar = (rating === 3 && !hadThreeStar);
     save.cleared[p.id] = {
       rating: prev ? Math.max(prev.rating || 0, rating) : rating,
       timeSec: prev ? Math.min(prev.timeSec || 9999, game.elapsed) : game.elapsed,
       hints: prev ? Math.min(prev.hints || 99, game.hintUsed) : game.hintUsed,
-      at: dateStr(new Date())
+      at: today,
+      threeStarClaimed: hadThreeStar || rating === 3
     };
-    var threeStarBonus = (rating === 3) ? BALANCE.dustReward.threeStarBonus : 0;
-    var dustGain = BALANCE.dustReward.clear + threeStarBonus;
+    var threeStarBonus = firstThreeStar ? BALANCE.dustReward.threeStarBonus : 0;
+    var dustGain = 0;
+    var farmCapReached = false;
+    if (isFirstClear) {
+      dustGain = BALANCE.dustReward.clear + threeStarBonus;
+    } else {
+      var farmS = syncDustFarmDay(today);
+      var remainS = Math.max(0, BALANCE.dustReward.repeatDailyCap - farmS.earned);
+      var repeatGain = Math.min(BALANCE.dustReward.reClear, remainS);
+      farmS.earned += repeatGain;
+      farmCapReached = (repeatGain < BALANCE.dustReward.reClear || farmS.earned >= BALANCE.dustReward.repeatDailyCap);
+      dustGain = repeatGain + threeStarBonus;
+    }
     save.starDust += dustGain;
     touchStreak();
     var wasTut = !!(game.tut && game.tut.active);
@@ -2515,7 +2628,11 @@
       }
     }
 
-    var reward = { newCat: -1, upgradeCat: -1, arinFirst: false, rating: rating, dustGain: dustGain, threeStarBonus: threeStarBonus, itemRewards: itemRewards };
+    var reward = {
+      newCat: -1, upgradeCat: -1, arinFirst: false, rating: rating,
+      dustGain: dustGain, threeStarBonus: threeStarBonus, itemRewards: itemRewards,
+      eligibleFor2x: isFirstClear, farmCapReached: farmCapReached
+    };
     if (p.no <= 12) {
       var ci = p.no - 1;
       if (!(save.twinkle[ci] >= 1)) {
@@ -2533,12 +2650,13 @@
       if ((save.twinkle[cj] || 1) < 2) { save.twinkle[cj] = 2; reward.upgradeCat = cj; }
     }
     persist();
-    track('stage_clear', { stage: p.no, rating: rating, hints: game.hintUsed, timeSec: game.elapsed, firstClear: isFirstClear, items: itemRewards.map(function (r) { return r.id; }) });
+    track('stage_clear', { stage: p.no, rating: rating, hints: game.hintUsed, timeSec: game.elapsed, firstClear: isFirstClear, dustGain: dustGain, farmCapReached: farmCapReached, items: itemRewards.map(function (r) { return r.id; }) });
     if (wasTut) track('tutorial_complete', { stage: p.no });
     sfx('win'); haptic(30);
     Ads.noteClear();
     refreshGame();
     openWinModal(reward);
+    if (farmCapReached) note('오늘 반복 보상은 다 받았어요');
   }
 
   // ── 승리 모달 별자리 선 순차 이어짐 연출 ──
@@ -2574,6 +2692,7 @@
   // ───────────────────────────── 모달 ─────────────────────────────
   var modalDismissable = false;
   function openModal(html, dismissable) {
+    clearToasts();
     var root = $('modal-root');
     root.innerHTML = '<div class="modal-card">' + html + '</div>';
     root.classList.remove('hidden');
@@ -2616,20 +2735,24 @@
       var cat2 = cats[reward.upgradeCat];
       animCat = cat2;
       html += '<div class="win-cat"><div class="wc-art">' + Cats.svg(cat2, { uid: 'win', animate: true }) + '</div>' +
-        '<div class="wc-name" style="color:' + cat2.color + '">「' + cat2.name + '」 반짝반짝 ✦✦</div>' +
+        '<div class="wc-name" style="color:' + cat2.color + '">「' + cat2.name + '」 반짝반짝 ' + sym('✦✦') + '</div>' +
         '<div class="wc-title">' + cat2.title + ' · 반짝임이 한 단계 올라갔어요!</div></div>';
     } else {
       var cat3 = cats[(Math.max(1, p.no) - 1) % cats.length];
       animCat = cat3;
+      var replaySub = (reward.farmCapReached && reward.dustGain === 0)
+        ? '이미 만난 별자리예요. 오늘 반복 보상은 다 받았어요.'
+        : '이미 만난 별자리예요. 별가루를 받았어요.';
       html += '<div class="win-cat"><div class="wc-art">' + Cats.svg(cat3, { uid: 'win', animate: true }) + '</div>' +
-        '<div class="wc-name">「스테이지 ' + p.no + '」 클리어!</div><div class="wc-title">이미 만난 별자리예요. 별가루를 받았어요.</div></div>';
+        '<div class="wc-name">「스테이지 ' + p.no + '」 클리어!</div><div class="wc-title">' + replaySub + '</div></div>';
     }
     html += '<div class="win-rate" aria-label="별점 ' + reward.rating + '점">' + ratingHtml(reward.rating) + '</div>';
     var mm = Math.floor(game.elapsed / 60), ss = game.elapsed % 60;
     var timeStr = (mm > 0 ? mm + '분 ' : '') + ss + '초';
     var dustAmt = (typeof reward.dustGain === 'number') ? reward.dustGain : BALANCE.dustReward.clear;
-    var bonusTxt = (reward.threeStarBonus > 0) ? ' (★★★ 보너스 +' + reward.threeStarBonus + ')' : '';
-    html += '<div class="win-rewards"><span id="win-dust-val">' + ico('sparkle') + ' 별가루 +' + dustAmt + bonusTxt + '</span><span>시간 ' + timeStr + '</span><span>' + ico('flame') + ' 이번 주 ' + save.streak.weekDays.length + '/5일</span></div>';
+    var bonusTxt = (reward.threeStarBonus > 0) ? ' (' + sym('★★★') + ' 보너스 +' + reward.threeStarBonus + ')' : '';
+    var capNote = (reward.farmCapReached && dustAmt === 0) ? ' (오늘 반복 상한)' : '';
+    html += '<div class="win-rewards"><span id="win-dust-val">' + ico('sparkle') + ' 별가루 +' + dustAmt + bonusTxt + capNote + '</span><span>시간 ' + timeStr + '</span><span>' + ico('flame') + ' 이번 주 ' + save.streak.weekDays.length + '/5일</span></div>';
 
     // 보상 아이템 획득 줄 (튜토리얼 선물 · 보물상자 · 3연속 노미스 보너스)
     if (reward.itemRewards && reward.itemRewards.length) {
@@ -2643,10 +2766,15 @@
     }
     html += '<p class="win-item-note">아이템을 써도 별점에 영향 없어요.</p>';
 
-    // 다음 목표 미리보기 (냥솔 등 다음 별자리의 이름·설명까지 1줄 안내)
+    // v0.6.2 축B: 다음 별자리 예고 1줄 (실루엣 + 이름 일부 가림 · 전부 해금/일일이면 생략)
     if (!reward.isDaily) {
       var nc = nextCatInfo();
-      if (nc) html += '<p class="win-next-preview">다음 별자리 「' + nc.cat.name + '」 (' + nc.cat.title + ') — ' + nc.remain + '판 더 깨면 도감에 합류해요!</p>';
+      if (nc) {
+        html += '<div class="win-next-preview" id="win-next-preview">' +
+          '<span class="wnp-sil" aria-hidden="true">' + Cats.svg(nc.cat, { dim: true, size: 30, uid: 'next' + nc.idx }) + '</span>' +
+          '<span class="wnp-text">다음 별자리 예고 · <b>「' + maskCatName(nc.cat.name) + '」</b> (' + nc.cat.title + ') — ' + nc.remain + '판 남았어요</span>' +
+          '</div>';
+      }
     }
 
     // 일일 퍼즐 선택적 텍스트 공유 버튼 (보상과 무관, 정답 위치 비노출)
@@ -2658,17 +2786,25 @@
     var hasNext = !reward.isDaily && nextIdx >= 0 && nextIdx < PUZZLES.length;
     html += '<div class="modal-actions">' +
       '<button type="button" class="btn ghost" id="win-home">홈으로</button>' +
-      (hasNext ? '<button type="button" class="btn primary" id="win-next">다음 스테이지 →</button>' : '') +
+      (hasNext ? '<button type="button" class="btn primary" id="win-next">다음 스테이지 ' + sym('→') + '</button>' : '') +
       '</div>';
 
-    // v0.6.1: '다음 스테이지 →' 주 CTA 아래·보상 요약 뒤에 보조(고스트) 스타일로 배치
+    // v0.6.2: 광고 2배는 첫 클리어·일일 첫 클리어만 + 일일 3회 캡 (재클리어/일일 재도전 시 미노출)
+    var canShowAd2x = !!(reward.eligibleFor2x && dustAmt > 0);
+    var adCaps = syncAdCaps();
+    var ad2xLeft = Math.max(0, BALANCE.adCaps.dust2xDaily - adCaps.dust2x);
+    var ad2xCapped = ad2xLeft <= 0;
     var noAds = isNoAdsOwned();
-    var ad2xLabel = noAds
-      ? '광고 제거 적용 중 · 별가루 2배 받기 (+' + dustAmt + ')'
-      : '광고 보고 별가루 2배 (+' + dustAmt + ')';
-    html += '<div class="win-ad-row">' +
-      '<button type="button" class="btn ghost ad-reward-btn block" id="win-ad-2x">' + ico(noAds ? 'sparkle' : 'play') + ' <span id="win-ad-2x-label">' + ad2xLabel + '</span></button>' +
-      '</div>';
+    var ad2xLabel = ad2xCapped
+      ? '오늘 별가루 2배 보상을 다 받았어요 (' + adCaps.dust2x + '/' + BALANCE.adCaps.dust2xDaily + '회)'
+      : (noAds
+        ? '광고 제거 적용 중 · 별가루 2배 받기 (+' + dustAmt + ') · 오늘 ' + ad2xLeft + '회 남음'
+        : '광고 보고 별가루 2배 (+' + dustAmt + ') · 오늘 ' + ad2xLeft + '회 남음');
+    if (canShowAd2x) {
+      html += '<div class="win-ad-row">' +
+        '<button type="button" class="btn ghost ad-reward-btn block" id="win-ad-2x"' + (ad2xCapped ? ' disabled' : '') + '>' + ico(noAds ? 'sparkle' : 'play') + ' <span id="win-ad-2x-label">' + ad2xLabel + '</span></button>' +
+        '</div>';
+    }
     openModal(html, false);
     if (animCat) enhanceConstellationDraw($('modal-root'), animCat);
 
@@ -2676,7 +2812,15 @@
     if (winAdBtn) {
       var winAdBusy = false, winAdClaimed = false;
       function applyDust2x(source) {
+        var latestCaps = syncAdCaps();
+        if (latestCaps.dust2x >= BALANCE.adCaps.dust2xDaily) {
+          winAdBtn.disabled = true;
+          var capLbl = $('win-ad-2x-label');
+          if (capLbl) capLbl.textContent = '오늘 별가루 2배 보상을 다 받았어요 (' + latestCaps.dust2x + '/' + BALANCE.adCaps.dust2xDaily + '회)';
+          return;
+        }
         winAdClaimed = true;
+        latestCaps.dust2x++;
         save.starDust += dustAmt;
         persist();
         var hudDust = $('hud-dust-val');
@@ -2687,11 +2831,18 @@
         var lbl = $('win-ad-2x-label');
         if (lbl) lbl.textContent = '별가루 2배 수령 완료 (+' + dustAmt + ')';
         sfx('star');
-        track('ad_reward_dust2x', { extra: dustAmt, total: dustAmt * 2, daily: !!reward.isDaily, source: source });
+        track('ad_reward_dust2x', { extra: dustAmt, total: dustAmt * 2, daily: !!reward.isDaily, source: source, dailyCount: latestCaps.dust2x });
         note('별가루 +' + dustAmt + '을 추가로 받았어요!');
       }
       winAdBtn.addEventListener('click', function () {
         if (winAdBusy || winAdClaimed || winAdBtn.disabled) return;
+        var curCaps = syncAdCaps();
+        if (curCaps.dust2x >= BALANCE.adCaps.dust2xDaily) {
+          winAdBtn.disabled = true;
+          var capLbl = $('win-ad-2x-label');
+          if (capLbl) capLbl.textContent = '오늘 별가루 2배 보상을 다 받았어요 (' + curCaps.dust2x + '/' + BALANCE.adCaps.dust2xDaily + '회)';
+          return;
+        }
         // 광고 제거 구매 완료 상태: 광고 없이 즉시 2배 지급 (이번 RC 빌드에서는 도달 불가 경로)
         if (isNoAdsOwned()) {
           applyDust2x('no_ads');
@@ -2782,7 +2933,7 @@
       '<ul class="rules-list">' +
       '<li><span class="ri">' + ruleSvg('cols') + '</span><span>모든 <b>행 · 열 · 색 구역</b>에 별을 정확히 <b>' + s + '개</b>씩 놓아요. (8×8·10×10 큰 판은 2개)</span></li>' +
       '<li><span class="ri">' + ruleSvg('touch') + '</span><span>별끼리 <b>상하좌우 · 대각</b>으로 붙어 있으면 안 돼요. (주변 8칸은 모두 빈칸)</span></li>' +
-      '<li><span class="ri">' + ruleSvg('dots') + '</span><span>판 <b>줄 끝에 있는 작은 점 ●</b>은 그 행·열에 놓인 별 수예요. <b>빨간 점</b>은 별이 너무 많다는 뜻이에요.</span></li>' +
+      '<li><span class="ri">' + ruleSvg('dots') + '</span><span>판 <b>줄 끝에 있는 작은 점 ' + sym('●') + '</b>은 그 행·열에 놓인 별 수예요. <b>빨간 점</b>은 별이 너무 많다는 뜻이에요.</span></li>' +
       '<li><span class="ri">' + ruleSvg('ok') + '</span><span>모든 행·열·구역이 딱 맞고 별이 붙지 않으면 <b>클리어!</b> 각 퍼즐의 정답은 <b>단 하나</b>예요.</span></li>' +
       '</ul>' +
       '<p style="margin-top:10px">별을 놓으면 <b>자동 발자국(×)</b>이 찍혀요(토글로 끌 수 있어요). 힌트는 먼저 <b>이유</b>를 보여 주고, 한 번 더 누르면 배치해요. 잘못 놓은 별 교정은 <b>무료</b>예요.</p>' +
@@ -2863,23 +3014,59 @@
     $('btn-backup-close').addEventListener('click', closeModal);
   }
 
-  // ── 토스트 (z-index 80, 탭바 위) ──
+  // ── 토스트 (z-index 80, 탭바 위 · 생명주기 clearToasts 관리) ──
   var toastTimer = null;
+  var noteTimers = [];
+  var noteNodes = [];
+  function clearToasts() {
+    if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+    var t = $('toast');
+    if (t) {
+      t.classList.remove('show');
+      t.textContent = '';
+    }
+    for (var i = 0; i < noteTimers.length; i++) {
+      clearTimeout(noteTimers[i]);
+    }
+    noteTimers.length = 0;
+    for (var j = 0; j < noteNodes.length; j++) {
+      var n = noteNodes[j];
+      if (n && n.parentNode) n.parentNode.removeChild(n);
+    }
+    noteNodes.length = 0;
+    if (document.querySelectorAll) {
+      Array.prototype.forEach.call(document.querySelectorAll('.global-toast'), function (el) {
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+      });
+    }
+  }
   function flashToast(text) {
     var t = $('toast');
     if (!t) return;
     t.textContent = text;
     t.classList.add('show');
     if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2500);
+    toastTimer = setTimeout(function () {
+      t.classList.remove('show');
+      t.textContent = '';
+      toastTimer = null;
+    }, 2500);
   }
   function note(text) {
     var el = document.createElement('div');
     el.className = 'toast show global-toast';
     el.textContent = text;
     document.body.appendChild(el);
+    noteNodes.push(el);
     sfx('tap');
-    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 1900);
+    var tid = setTimeout(function () {
+      if (el.parentNode) el.parentNode.removeChild(el);
+      var idx = noteNodes.indexOf(el);
+      if (idx !== -1) noteNodes.splice(idx, 1);
+      var tidx = noteTimers.indexOf(tid);
+      if (tidx !== -1) noteTimers.splice(tidx, 1);
+    }, 1900);
+    noteTimers.push(tid);
   }
 
   // ───────────────────────────── 이벤트 연결 ─────────────────────────────
@@ -2900,7 +3087,7 @@
         var cat = Cats.list[ci], tw = Math.max(1, save.twinkle[ci] || 0);
         openModal('<div class="win-cat"><div class="wc-art">' + Cats.svg(cat, { uid: 'detail' }) + '</div>' +
           '<div class="wc-name" style="color:' + cat.color + '">「' + cat.name + '」</div>' +
-          '<div class="wc-title">' + cat.title + ' · 반짝임 ' + '✦'.repeat(Math.min(tw, 2)) + '✧'.repeat(Math.max(0, 2 - tw)) + '</div></div>' +
+          '<div class="wc-title">' + cat.title + ' · 반짝임 ' + sym('✦'.repeat(Math.min(tw, 2)) + '✧'.repeat(Math.max(0, 2 - tw))) + '</div></div>' +
           '<p style="text-align:center">' + cat.desc + '</p>' +
           '<div class="modal-actions"><button type="button" class="btn primary" id="cat-close">닫기</button></div>', true);
         $('cat-close').addEventListener('click', closeModal);
@@ -3066,6 +3253,13 @@
     audio: function () { return AudioEng ? AudioEng.getState() : { bgm: save.settings.bgm, sfx: save.settings.sfx, theme: save.settings.bgmTheme }; },
     icons: Icons ? Icons.names : [],
     normalizeSave: normalizeSave,
+    clearToasts: clearToasts,
+    flashToast: flashToast,
+    note: note,
+    josa: josa,
+    maskCatName: maskCatName,
+    syncDustFarmDay: syncDustFarmDay,
+    syncAdCaps: syncAdCaps,
     storePreview: STORE_PREVIEW,
     version: APP_VERSION
   };

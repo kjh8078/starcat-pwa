@@ -1,17 +1,18 @@
 /* ══════════════════════════════════════════════════════════════
-   스타캣 StarCat v0.6.1 — 밝아진 파스텔 밤하늘 테마 · 고시인성 · 1스크린 홈
+   스타캣 StarCat v0.6.2 — 밝아진 파스텔 밤하늘 테마 · 고시인성 · 1스크린 홈
    ══════════════════════════════════════════════════════════════ */
 @font-face {
   font-family: "StarCat Hand";
-  src: url("../fonts/starcat-hand.woff2?v=0.6.1") format("woff2");
+  src: url("../fonts/starcat-hand.woff2?v=0.6.2") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 
 :root {
-  --font-sans: "Pretendard", "Noto Sans KR", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
-  --font-hand: "StarCat Hand", "Nanum Pen Script", "Nanum Pen", "Gaegu", "Apple SD Gothic Neo", cursive;
+  --font-sym: "Segoe UI Symbol", "Noto Sans Symbols 2", "Noto Sans Symbols", "Apple Symbols", "DejaVu Sans", sans-serif;
+  --font-sans: "Pretendard", "Noto Sans KR", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", Roboto, system-ui, -apple-system, "Segoe UI Symbol", "Noto Sans Symbols 2", sans-serif;
+  --font-hand: "StarCat Hand", "Nanum Pen Script", "Nanum Pen", "Gaegu", "Apple SD Gothic Neo", "Segoe UI Symbol", "Noto Sans Symbols 2", cursive, sans-serif;
   /* 3단 명도 위계: 배경(bg) < 카드(card) < 잠금/강조 윤곽(line) — 밤하늘 톤 유지하며 명도 대폭 상향 */
   --bg-0: #1b1742;
   --bg-1: #26205a;
@@ -54,6 +55,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   outline-offset: 2px;
 }
 .hidden { display: none !important; }
+.sym { font-family: var(--font-sym); font-style: normal; font-weight: 400; line-height: 1; }
 
 .app {
   position: relative;
@@ -256,7 +258,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .hero-pet:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
 .hero-pet-sprite {
   display: block; width: 100%; height: 100%;
-  background-image: url("../assets/arin_sheet.webp?v=0.6.1");
+  background-image: url("../assets/arin_sheet.webp?v=0.6.2");
   background-repeat: no-repeat;
   background-size: 600% 300%;
   background-position: 0% 0%;
@@ -939,7 +941,20 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .win-item-row { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 800; color: var(--gold); }
 .win-item-tip { font-size: 12px; font-weight: 600; color: var(--text); }
 .win-item-note { text-align: center; font-size: 12px !important; color: var(--mint) !important; margin: 6px 0 2px !important; font-weight: 700; }
-.win-next-preview { text-align: center; font-size: 12px !important; color: var(--muted) !important; margin: 2px 0 4px !important; }
+.win-next-preview {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  margin: 4px 0 4px; padding: 6px 10px; border-radius: 13px;
+  background: rgba(24, 18, 64, .68); border: 1px dashed rgba(210, 198, 255, .42);
+  font-size: 12px; color: var(--muted); line-height: 1.35;
+}
+.win-next-preview .wnp-sil {
+  flex: 0 0 30px; width: 30px; height: 30px; border-radius: 9px; padding: 2px;
+  background: rgba(16, 12, 46, .85); border: 1px solid rgba(210, 198, 255, .32);
+  display: grid; place-items: center; filter: brightness(.85) contrast(1.1);
+}
+.win-next-preview .wnp-sil svg { width: 100%; height: 100%; display: block; }
+.win-next-preview .wnp-text { min-width: 0; white-space: normal; word-break: keep-all; line-height: 1.35; }
+.win-next-preview .wnp-text b { color: var(--gold); font-weight: 800; }
 .share-btn-row { display: flex; justify-content: center; margin-top: 8px; }
 .share-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; }
 
@@ -961,7 +976,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .shop-item .si-body { flex: 1; min-width: 0; }
 .shop-item .si-name { font-size: 14px; font-weight: 800; color: var(--text); }
 .shop-item .si-desc { font-size: 11.5px; color: var(--muted); line-height: 1.4; margin-top: 2px; word-break: keep-all; }
-.shop-item .si-buy { flex: 0 0 auto; min-height: 40px; padding: 9px 12px; font-size: 13px; border-radius: 13px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+.shop-item .si-buy { flex: 0 0 auto; min-height: 40px; padding: 9px 12px; font-size: 13px; border-radius: 13px; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; color: #1e1740; }
+.shop-item .si-buy:not(.store-buy) .sc-icon path,
+.shop-item .si-buy:not(.store-buy) .sc-icon circle,
+#heart-dust .sc-icon path,
+#heart-dust .sc-icon circle { fill: currentColor; }
 .shop-wallet { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
 .shop-wallet span {
   display: inline-flex; align-items: center; gap: 4px;
@@ -987,7 +1006,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .shop-msg.info { color: var(--gold) !important; border-color: rgba(255, 226, 122, .55); }
 .shop-msg.err { color: var(--danger) !important; border-color: rgba(255, 123, 151, .58); }
 
-/* v0.6.1 보상형 광고 버튼 · 스토어 상품 · 친구 초대 모달 (Floor: 대비≥4.5:1 · 타깃≥40px · 390px 무스크롤) */
+/* v0.6.2 보상형 광고 버튼 · 스토어 상품 · 친구 초대 모달 (Floor: 대비≥4.5:1 · 타깃≥40px · 390px 무스크롤) */
 .modal-actions-col { flex-direction: column; }
 .win-ad-row { margin: 8px 0 0; }
 .win-ad-row .ad-reward-btn {
@@ -1114,7 +1133,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .ad-tag { display: inline-block; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; color: #23184f; background: var(--gold); border-radius: 999px; padding: 4px 10px; margin-bottom: 10px; }
 .ad-screen { border-radius: 18px; border: 1px solid var(--line); background: radial-gradient(circle at 30% 25%, rgba(146, 122, 255, .52), rgba(22, 16, 62, .92)); padding: 20px 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .ad-screen.big { padding: 36px 12px; }
-.ad-orb { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; font-size: 28px; background: radial-gradient(circle at 35% 30%, #fff6c9, #ffc94d 60%, #b47b00); color: #4a2f00; box-shadow: 0 0 30px rgba(255, 226, 122, .55); animation: orb 1.8s ease-in-out infinite; }
+.ad-orb { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; font-family: var(--font-sym); font-size: 28px; background: radial-gradient(circle at 35% 30%, #fff6c9, #ffc94d 60%, #b47b00); color: #4a2f00; box-shadow: 0 0 30px rgba(255, 226, 122, .55); animation: orb 1.8s ease-in-out infinite; }
 @keyframes orb { 50% { transform: translateY(-4px) scale(1.04); } }
 .ad-copy { font-family: var(--font-hand); font-weight: 400; font-size: 22px; line-height: 1.2; }
 .ad-copy small { display: block; font-family: var(--font-sans); font-weight: 600; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
@@ -1227,7 +1246,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .modal-arin.sm { width: 46px; height: 46px; }
 .example-head { justify-content: center; gap: 6px; margin-bottom: 12px; }
 
-.sc-icon { width: 20px; height: 20px; vertical-align: -0.22em; display: inline-block; flex: 0 0 auto; }
+.sc-icon { width: 20px; height: 20px; vertical-align: -0.22em; display: inline-block; flex: 0 0 auto; color: currentColor; }
 [data-ico] { display: inline-flex; align-items: center; justify-content: center; }
 .hud-chip .sc-icon, .icon-btn .sc-icon { width: 22px; height: 22px; }
 .tier-name em .sc-icon { width: 22px; height: 22px; vertical-align: -4px; }

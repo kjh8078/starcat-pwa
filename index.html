@@ -10,23 +10,23 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="스타캣">
-<link rel="manifest" href="./manifest.json?v=0.6.1">
-<link rel="icon" href="./icons/icon-48.png?v=0.6.1" sizes="48x48" type="image/png">
-<link rel="icon" href="./icons/icon-192.png?v=0.6.1" sizes="192x192" type="image/png">
-<link rel="apple-touch-icon" href="./icons/apple-touch-icon-180.png?v=0.6.1">
-<link rel="preload" href="./fonts/starcat-hand.woff2?v=0.6.1" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="./assets/arin_sheet.webp?v=0.6.1" as="image" type="image/webp">
-<link rel="stylesheet" href="./css/style.css?v=0.6.1">
+<link rel="manifest" href="./manifest.json?v=0.6.2">
+<link rel="icon" href="./icons/icon-48.png?v=0.6.2" sizes="48x48" type="image/png">
+<link rel="icon" href="./icons/icon-192.png?v=0.6.2" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon-180.png?v=0.6.2">
+<link rel="preload" href="./fonts/starcat-hand.woff2?v=0.6.2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./assets/arin_sheet.webp?v=0.6.2" as="image" type="image/webp">
+<link rel="stylesheet" href="./css/style.css?v=0.6.2">
 </head>
 <body>
 <div id="app" class="app">
 
   <!-- SW 업데이트 배너 (새 서비스 워커 waiting 감지 시 표시) -->
   <div id="sw-update-banner" class="sw-banner hidden" role="status" aria-live="polite">
-    <span class="sw-banner-text">✦ 새 버전 있어요</span>
+    <span class="sw-banner-text"><span class="sym">✦</span> 새 버전 있어요</span>
     <div class="sw-banner-actions">
       <button type="button" id="btn-sw-apply" class="sw-banner-apply">지금 적용</button>
-      <button type="button" id="btn-sw-dismiss" class="sw-banner-close" aria-label="새 버전 알림 닫기">✕</button>
+      <button type="button" id="btn-sw-dismiss" class="sw-banner-close" aria-label="새 버전 알림 닫기"><span class="sym">✕</span></button>
     </div>
   </div>
 
@@ -104,7 +104,7 @@
         </div>
         <button type="button" id="btn-daily" class="btn ghost hero-daily" aria-label="오늘의 퍼즐 도전">
           <span class="hd-left"><span data-ico="calendar"></span> 오늘의 퍼즐 <span class="daily-dot" id="daily-dot" aria-hidden="true"></span></span>
-          <small id="daily-status">6×6 · 1★</small>
+          <small id="daily-status">6×6 · 1<span class="sym">★</span></small>
         </button>
       </div>
     </section>
@@ -156,10 +156,10 @@
   <!-- ═══════════ 게임 ═══════════ -->
   <main id="screen-game" class="screen" aria-label="퍼즐">
     <header class="game-top">
-      <button type="button" id="btn-back" class="icon-btn" aria-label="돌아가기">←</button>
+      <button type="button" id="btn-back" class="icon-btn" aria-label="돌아가기"><span class="sym">←</span></button>
       <div class="game-title">
         <span class="g-no" id="game-stage-label">스테이지 1</span>
-        <span class="pill" id="game-tier-label">아기별 · 5×5 · 1★</span>
+        <span class="pill" id="game-tier-label">아기별 · 5×5 · 1<span class="sym">★</span></span>
         <span class="game-timer" id="game-timer">00:00</span>
       </div>
       <button type="button" id="btn-rules" class="icon-btn rules-q-btn" aria-label="규칙 보기">?</button>
@@ -173,7 +173,7 @@
 
     <!-- 스테이지 1 따라-누르기 튜토리얼 말풍선 바 -->
     <div id="tutorial-bar" class="tut-bar hidden">
-      <img class="tut-avatar" src="./assets/arin/arin_holdstar.png?v=0.6.1" alt="" aria-hidden="true">
+      <img class="tut-avatar" src="./assets/arin/arin_holdstar.png?v=0.6.2" alt="" aria-hidden="true">
       <div id="tutorial-bubble" class="tut-bubble" role="status" aria-live="polite"></div>
       <button type="button" id="btn-tut-skip" class="tut-skip" aria-label="튜토리얼 건너뛰기">건너뛰기</button>
     </div>
@@ -181,7 +181,7 @@
     <!-- 2·3판 단계별 가이드 & 4판+ 힌트 이유 코치 바 (레이아웃 시프트 방지 높이 예약) -->
     <div class="coach-slot" id="coach-slot">
       <div id="coach-bar" class="coach-bar hidden" role="status" aria-live="polite">
-        <img class="coach-avatar" src="./assets/arin/arin_holdstar.png?v=0.6.1" alt="" aria-hidden="true">
+        <img class="coach-avatar" src="./assets/arin/arin_holdstar.png?v=0.6.2" alt="" aria-hidden="true">
         <span id="coach-text" class="coach-text"></span>
       </div>
     </div>
@@ -209,11 +209,11 @@
           </div>
           <div class="mode-toggle" role="group" aria-label="칸 표시 모드">
             <button type="button" class="mode-btn active" data-mode="x" id="mode-x" aria-label="× 발자국 표시" title="별이 올 수 없는 칸에 발자국(×)을 찍어요">× 발자국</button>
-            <button type="button" class="mode-btn" data-mode="star" id="mode-star" aria-label="★ 배치" title="빈칸에 별을 놓아요">★ 배치</button>
-            <button type="button" class="mode-btn" data-mode="cycle" id="mode-cycle" aria-label="발자국(×)과 별 전환" title="탭할 때마다 발자국(×) → ★ → 지우기">↻ 발자국/★</button>
+            <button type="button" class="mode-btn" data-mode="star" id="mode-star" aria-label="★ 배치" title="빈칸에 별을 놓아요"><span class="sym">★</span> 배치</button>
+            <button type="button" class="mode-btn" data-mode="cycle" id="mode-cycle" aria-label="발자국(×)과 별 전환" title="탭할 때마다 발자국(×) → ★ → 지우기"><span class="sym">↻</span> 발자국/<span class="sym">★</span></button>
           </div>
           <div class="actions">
-            <button type="button" class="act-btn" id="btn-undo" disabled>↶ 실행취소</button>
+            <button type="button" class="act-btn" id="btn-undo" disabled><span class="sym">↶</span> 실행취소</button>
             <button type="button" class="act-btn hint" id="btn-hint"><span data-ico="bulb"></span> <span id="hint-label">힌트</span> <span class="ad-chip" id="hint-chip">이유 보기</span></button>
           </div>
         </div>
@@ -236,7 +236,7 @@
             <span class="item-count" id="cnt-compass">0</span>
           </button>
         </div>
-        <p class="tip" id="tap-tip">빈칸을 탭하면 발자국(×) · 모드를 바꿔 ★를 놓아요.</p>
+        <p class="tip" id="tap-tip">빈칸을 탭하면 발자국(×) · 모드를 바꿔 <span class="sym">★</span>를 놓아요.</p>
       </aside>
     </div>
   </main>
@@ -244,16 +244,16 @@
   <div id="modal-root" class="modal-root hidden" aria-hidden="true"></div>
 </div>
 
-<script src="./js/engine.js?v=0.6.1"></script>
-<script src="./js/puzzles.js?v=0.6.1"></script>
-<script src="./js/constellations.js?v=0.6.1"></script>
-<script src="./js/ads.js?v=0.6.1"></script>
-<script src="./js/billing.js?v=0.6.1"></script>
-<script src="./js/referral.js?v=0.6.1"></script>
-<script src="./js/telemetry.js?v=0.6.1"></script>
-<script src="./js/remote-data.js?v=0.6.1"></script>
-<script src="./js/icons.js?v=0.6.1"></script>
-<script src="./js/bgm.js?v=0.6.1"></script>
-<script src="./js/app.js?v=0.6.1"></script>
+<script src="./js/engine.js?v=0.6.2"></script>
+<script src="./js/puzzles.js?v=0.6.2"></script>
+<script src="./js/constellations.js?v=0.6.2"></script>
+<script src="./js/ads.js?v=0.6.2"></script>
+<script src="./js/billing.js?v=0.6.2"></script>
+<script src="./js/referral.js?v=0.6.2"></script>
+<script src="./js/telemetry.js?v=0.6.2"></script>
+<script src="./js/remote-data.js?v=0.6.2"></script>
+<script src="./js/icons.js?v=0.6.2"></script>
+<script src="./js/bgm.js?v=0.6.2"></script>
+<script src="./js/app.js?v=0.6.2"></script>
 </body>
 </html>

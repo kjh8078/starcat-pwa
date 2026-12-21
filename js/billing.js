@@ -1,4 +1,4 @@
-/* StarCat 인앱 결제(Google Play Billing / Digital Goods API) 어댑터 (v0.6.0)
+/* StarCat 인앱 결제(Google Play Billing / Digital Goods API) 어댑터 (v0.6.2)
  *
  * BillingAdapter 인터페이스 규격:
  *   {
@@ -18,6 +18,31 @@
  */
 (function (root) {
   'use strict';
+
+  var JOSA_PAIRS = {
+    '은/는': ['은', '는'],
+    '이/가': ['이', '가'],
+    '을/를': ['을', '를'],
+    '와/과': ['과', '와'],
+    '과/와': ['과', '와']
+  };
+
+  function josa(word, pair) {
+    var s = String(word || '').replace(/[\s」』"'”’)\]]+$/g, '');
+    var hasBatchim = false;
+    if (s.length > 0) {
+      var code = s.charCodeAt(s.length - 1);
+      if (code >= 0xAC00 && code <= 0xD7A3) {
+        hasBatchim = ((code - 0xAC00) % 28) !== 0;
+      }
+    }
+    var forms = JOSA_PAIRS[pair];
+    if (!forms) {
+      var parts = String(pair || '').split('/');
+      forms = [parts[0] || '', parts[1] || parts[0] || ''];
+    }
+    return hasBatchim ? forms[0] : forms[1];
+  }
 
   var PRODUCTS = [
     {
@@ -82,7 +107,7 @@
         verified: false,
         status: 'unavailable',
         productId: productId,
-        message: (prod ? '「' + prod.name + '」은(는) ' : '스토어 상품은 ') + '출시 준비 중이에요. Google Play 출시 후 구매할 수 있어요.'
+        message: (prod ? '「' + prod.name + '」' + josa(prod.name, '은/는') + ' ' : '스토어 상품은 ') + '출시 준비 중이에요. Google Play 출시 후 구매할 수 있어요.'
       });
     },
     restore: function () {
@@ -163,9 +188,11 @@
     });
   }
 
+  root.StarCatJosa = josa;
   root.StarCatBilling = {
     PRODUCTS: PRODUCTS,
     StubBillingAdapter: StubBillingAdapter,
+    josa: josa,
     init: init,
     setAdapter: setAdapter,
     getAdapter: getAdapter,

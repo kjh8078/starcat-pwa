@@ -1,4 +1,4 @@
-/* StarCat 광고 어댑터 레이어 (v0.6.0 · 선택형 보상형 광고 정식 연결 · 기본값: 목업 어댑터)
+/* StarCat 광고 어댑터 레이어 (v0.6.2 · 선택형 보상형 광고 정식 연결 · 기본값: 목업 어댑터)
  *
  * AdsAdapter 인터페이스 규격:
  *   {
@@ -26,7 +26,18 @@
     interstitial: 'ca-app-pub-3940256099942544/1033173712'  // ← 전면형 실 ID로 1줄 교체 (미사용 유지)
   };
 
+  function detectDebug() {
+    try {
+      if (root.location && typeof root.location.search === 'string' && /(?:^\?|&)debug=1(?:&|$)/.test(root.location.search)) return true;
+    } catch (e) {}
+    try {
+      if (root.localStorage && root.localStorage.getItem('starcat.debug') === '1') return true;
+    } catch (e) {}
+    return false;
+  }
+
   var CONFIG = {
+    debug: detectDebug(),
     testMode: true,
     rewardedSeconds: 3,
     interstitialSeconds: 2,
@@ -61,17 +72,25 @@
     },
     showRewarded: function (placement, adId) {
       return new Promise(function (resolve) {
+        var isDbg = !!CONFIG.debug;
         var label = placement === 'hint' ? '힌트 1개' : placement === 'dust2x' ? '별가루 2배' : placement === 'heart' ? '하트 +2' : '보상';
+        var tagText = isDbg ? '광고 · 테스트 모드' : '광고';
+        var screenCopy = isDbg
+          ? '보상형 광고 자리<small>실제 AdMob SDK 미연동</small>'
+          : '보상형 광고<small>잠시 후 보상을 받을 수 있어요</small>';
+        var debugNote = isDbg
+          ? '<p class="ad-note">어댑터 교체 지점: js/ads.js (activeAdapter) · ' + adId + '</p>'
+          : '';
         var overlay = openOverlay(
-          '<div class="ad-tag">광고 · 테스트 모드</div>' +
-          '<div class="ad-screen"><div class="ad-orb">★</div><div class="ad-copy">보상형 광고 자리<small>실제 AdMob SDK 미연동</small></div></div>' +
+          '<div class="ad-tag">' + tagText + '</div>' +
+          '<div class="ad-screen"><div class="ad-orb"><span class="sym">★</span></div><div class="ad-copy">' + screenCopy + '</div></div>' +
           '<h3 class="ad-title">' + label + ' 받으려면 광고를 봐요</h3>' +
           '<p class="ad-sub" id="ad-count">광고 시청 중… ' + CONFIG.rewardedSeconds + '초</p>' +
           '<div class="ad-actions">' +
           '<button type="button" class="btn ghost" id="ad-cancel" disabled>그만두기</button>' +
           '<button type="button" class="btn primary" id="ad-claim" disabled>보상 받기</button>' +
           '</div>' +
-          '<p class="ad-note">어댑터 교체 지점: js/ads.js (activeAdapter) · ' + adId + '</p>'
+          debugNote
         );
         var left = CONFIG.rewardedSeconds, done = false;
         var countEl = overlay.card.querySelector('#ad-count');
@@ -100,12 +119,20 @@
     },
     showInterstitial: function (placement, adId) {
       return new Promise(function (resolve) {
+        var isDbg = !!CONFIG.debug;
+        var tagText = isDbg ? '전면광고 · 테스트 모드' : '광고';
+        var screenCopy = isDbg
+          ? '전면광고 자리<small>실제 AdMob SDK 미연동</small>'
+          : '광고<small>잠시 후 닫을 수 있어요</small>';
+        var debugNote = isDbg
+          ? '<p class="ad-note">어댑터 교체 지점: js/ads.js (activeAdapter) · ' + adId + '</p>'
+          : '';
         var overlay = openOverlay(
-          '<div class="ad-tag">전면광고 · 테스트 모드</div>' +
-          '<div class="ad-screen big"><div class="ad-orb">✦</div><div class="ad-copy">전면광고 자리<small>실제 AdMob SDK 미연동</small></div></div>' +
+          '<div class="ad-tag">' + tagText + '</div>' +
+          '<div class="ad-screen big"><div class="ad-orb"><span class="sym">✦</span></div><div class="ad-copy">' + screenCopy + '</div></div>' +
           '<p class="ad-sub" id="ad-count2">' + CONFIG.interstitialSeconds + '초 뒤 닫혀요</p>' +
           '<div class="ad-actions"><button type="button" class="btn primary" id="ad-close" disabled>닫기</button></div>' +
-          '<p class="ad-note">어댑터 교체 지점: js/ads.js (activeAdapter) · ' + adId + '</p>'
+          debugNote
         );
         var left = CONFIG.interstitialSeconds;
         var btn = overlay.card.querySelector('#ad-close');
@@ -194,6 +221,7 @@
     CONFIG: CONFIG,
     session: session,
     MockAdsAdapter: MockAdsAdapter,
+    detectDebug: detectDebug,
     init: init,
     setAdapter: setAdapter,
     getAdapter: getAdapter,
