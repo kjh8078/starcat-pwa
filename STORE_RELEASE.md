@@ -1,4 +1,4 @@
-# 스타캣 StarCat — Google Play TWA 출시 절차 & 체크리스트 (v0.6.0 RC)
+# 스타캣 StarCat — Google Play TWA 출시 절차 & 체크리스트 (v0.6.1)
 
 이 문서는 스타캣 PWA를 Google Play(TWA · Trusted Web Activity)로 출시하기 전 수행해야 할 빌드·연동·교체 체크리스트입니다.
 

@@ -1,7 +1,8 @@
-# 🐱 스타캣 StarCat — Star Battle 두뇌 퍼즐 PWA v0.6.0 RC
+# 🐱 스타캣 StarCat — Star Battle 두뇌 퍼즐 PWA v0.6.1
 
 > 별을 모아 고양이 별자리 12종을 완성하는 Star Battle(별 2개) 계열 논리 퍼즐.
 > 순수 정적 파일(HTML/CSS/JS/SVG/WOFF2) · 빌드 없음 · 오프라인 PWA.
+> 🛠️ **v0.6.1**: 키링·쭤니·앵두 `v0.6.0` RC 피드백 반영 — 1판 클리어 아린 도감 중복 문구 제거 · 별가루·냥솔·하트 60분 회복·아이템 사용 시점 1줄 안내 · 클리어 모달 `다음 스테이지 →` 먼저·광고 2배 보조 버튼 · 별의 나침반 60→30 · `× 발자국` 용어 통일 · 1~5판 아린의 방울 흐림·`6판부터` 배지 · 스토어 준비 중 접기(기본 숨김) · `shop-msg` 상단 고정 · 친구 초대 보상 예고 · `?v=0.6.1` · `sw` `starcat-v0.6.1`. 상세 `CHANGELOG_v0.6.1.md`.
 > 🚀 **v0.6.0 RC**: Google Play 출시 직전 완성본 — 별가루 경제 상향(일반 +12 / ★★★ +5 = +17 · 일일 +15/+5) · 선택형 보상형 광고 정식 연결(하트 +2 · 클리어 별가루 2배 · 강제 전면 0건) · 인앱 결제 UI+어댑터(`js/billing.js`, 출시 준비 중) · 친구 초대 UI+어댑터(`js/referral.js`, `?ref=` 자동 채움) · 스토어 출시 패키지(`.well-known/assetlinks.json` · `STORE_RELEASE.md` · `STORE_LISTING_KO.md`) · SVG 아이콘 31종 · `?v=0.6.0` · `sw` `starcat-v0.6.0`. 상세 `CHANGELOG_v0.6.0.md`.
 > ✨ v0.1.2: 스테이지 1 **인터랙티브 따라-누르기 튜토리얼** 추가.
 > ✨ v0.1.4: 홈 히어로 고양이 **아린이 살아 움직이는 스프라이트**로 — 평상시 idle 루프(별눈 깜빡임), **탭하면 손인사(waving) → 폴짝 점프(jumping) 1회 후 idle 복귀** + 작은 별가루 파티클.
@@ -76,7 +77,7 @@ python3 -m http.server 8080     # → http://localhost:8080
 2. 별끼리 **상하좌우·대각 8칸** 안에 붙어 있으면 안 된다.
 3. 모든 행·열·구역이 딱 맞고 별이 붙지 않으면 클리어. 모든 퍼즐의 정답은 **단 하나**(유일해).
 
-조작: 하단 모드 토글 `× 제외` / `★ 배치` / `↻ 순환(×→★→지우기)` · `↶ 실행취소` · `💡 힌트(보상형 광고 목업 3초)` · `? 규칙`.
+조작: 하단 모드 토글 `× 발자국` / `★ 배치` / `↻ 발자국/★` · `↶ 실행취소` · `힌트(보상형 광고 목업 3초)` · `? 규칙`.
 
 ## 스테이지 1 인터랙티브 튜토리얼 (v0.1.2 · v0.1.5 예시 카드)
 
@@ -95,7 +96,8 @@ export LD_LIBRARY_PATH=/workspace/.chrome-libs/lib
 python3 tools/run_forge.py      # 24스테이지 생성 → js/puzzles.js (유일해·규칙·연결성 삼중 검증)
 python3 tools/export_data.py    # js/*.js → data/*.json + data/manifest.json (v0.1.6 원격 데이터)
 python3 icons/build_icons.py    # 아이콘 PNG 재생성
-python3 tests/run_v060_checks.py # v0.6.0 RC 정적+런타임+엔진 24판 유일해 종합 검증
+python3 tests/run_v061_checks.py # v0.6.1 정적 검증 (사단 피드백 7건 + 회귀 + 버전 일괄)
+python3 tests/run_v060_checks.py # v0.6.0 RC 정적+런타임+엔진 24판 유일해 종합 검증 (구버전 기준)
 python3 tests/run_v050_checks.py # v0.5.0 정적+런타임 검증 (구버전 기준)
 python3 tests/run_tests.py      # 엔진 195 + UI/PWA 152 항목 + 스크린샷 캡처
 ```

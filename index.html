@@ -10,13 +10,13 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="스타캣">
-<link rel="manifest" href="./manifest.json?v=0.6.0">
-<link rel="icon" href="./icons/icon-48.png?v=0.6.0" sizes="48x48" type="image/png">
-<link rel="icon" href="./icons/icon-192.png?v=0.6.0" sizes="192x192" type="image/png">
-<link rel="apple-touch-icon" href="./icons/apple-touch-icon-180.png?v=0.6.0">
-<link rel="preload" href="./fonts/starcat-hand.woff2?v=0.6.0" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="./assets/arin_sheet.webp?v=0.6.0" as="image" type="image/webp">
-<link rel="stylesheet" href="./css/style.css?v=0.6.0">
+<link rel="manifest" href="./manifest.json?v=0.6.1">
+<link rel="icon" href="./icons/icon-48.png?v=0.6.1" sizes="48x48" type="image/png">
+<link rel="icon" href="./icons/icon-192.png?v=0.6.1" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon-180.png?v=0.6.1">
+<link rel="preload" href="./fonts/starcat-hand.woff2?v=0.6.1" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./assets/arin_sheet.webp?v=0.6.1" as="image" type="image/webp">
+<link rel="stylesheet" href="./css/style.css?v=0.6.1">
 </head>
 <body>
 <div id="app" class="app">
@@ -37,8 +37,8 @@
     <!-- ① 상단 초슬림 HUD (한 줄, 높이 ≤56px) -->
     <header class="hud" id="home-hud">
       <div class="hud-chips">
-        <button type="button" id="hearts-home" class="hud-chip hearts-hud" aria-label="하트 회복 · 별가루 교환 열기"></button>
-        <button type="button" id="hud-dust" class="hud-chip dust-chip" aria-label="별가루 교환 열기">
+        <button type="button" id="hearts-home" class="hud-chip hearts-hud" aria-label="하트 회복 · 별가루 교환 열기 (60분마다 1개 자동 회복)" title="하트는 60분마다 1개씩 자동 회복돼요 (최대 9개 · 1~5판 면제)"></button>
+        <button type="button" id="hud-dust" class="hud-chip dust-chip" aria-label="별가루 교환 열기" title="별가루는 힌트권·하트 회복·아이템 교환에 써요">
           <span data-ico="sparkle"></span><span id="hud-dust-val" class="chip-num">0</span>
         </button>
       </div>
@@ -167,13 +167,13 @@
 
     <!-- 게임 하트 HUD -->
     <div class="game-hearts-row">
-      <button type="button" id="hearts-game" class="hearts-hud" aria-label="하트 회복 · 별가루 교환 열기"></button>
+      <button type="button" id="hearts-game" class="hearts-hud" aria-label="하트 회복 · 별가루 교환 열기 (60분마다 1개 자동 회복)" title="하트는 60분마다 1개씩 자동 회복돼요"></button>
       <span class="hearts-note" id="hearts-game-note"></span>
     </div>
 
     <!-- 스테이지 1 따라-누르기 튜토리얼 말풍선 바 -->
     <div id="tutorial-bar" class="tut-bar hidden">
-      <img class="tut-avatar" src="./assets/arin/arin_holdstar.png?v=0.6.0" alt="" aria-hidden="true">
+      <img class="tut-avatar" src="./assets/arin/arin_holdstar.png?v=0.6.1" alt="" aria-hidden="true">
       <div id="tutorial-bubble" class="tut-bubble" role="status" aria-live="polite"></div>
       <button type="button" id="btn-tut-skip" class="tut-skip" aria-label="튜토리얼 건너뛰기">건너뛰기</button>
     </div>
@@ -181,7 +181,7 @@
     <!-- 2·3판 단계별 가이드 & 4판+ 힌트 이유 코치 바 (레이아웃 시프트 방지 높이 예약) -->
     <div class="coach-slot" id="coach-slot">
       <div id="coach-bar" class="coach-bar hidden" role="status" aria-live="polite">
-        <img class="coach-avatar" src="./assets/arin/arin_holdstar.png?v=0.6.0" alt="" aria-hidden="true">
+        <img class="coach-avatar" src="./assets/arin/arin_holdstar.png?v=0.6.1" alt="" aria-hidden="true">
         <span id="coach-text" class="coach-text"></span>
       </div>
     </div>
@@ -204,13 +204,13 @@
         </div>
         <div class="dock" id="dock">
           <div class="autox-row">
-            <span class="autox-label">별을 놓으면 발자국 자동 표시</span>
-            <button type="button" id="btn-autox" class="autox-toggle" aria-pressed="true" aria-label="자동 × 표시 켜기/끄기">자동 × <b id="autox-state">ON</b></button>
+            <span class="autox-label">별을 놓으면 발자국(×) 자동 표시</span>
+            <button type="button" id="btn-autox" class="autox-toggle" aria-pressed="true" aria-label="자동 발자국(×) 표시 켜기/끄기">자동 발자국(×) <b id="autox-state">ON</b></button>
           </div>
           <div class="mode-toggle" role="group" aria-label="칸 표시 모드">
-            <button type="button" class="mode-btn active" data-mode="x" id="mode-x">× 제외</button>
-            <button type="button" class="mode-btn" data-mode="star" id="mode-star">★ 배치</button>
-            <button type="button" class="mode-btn" data-mode="cycle" id="mode-cycle">↻ ×/★ 전환</button>
+            <button type="button" class="mode-btn active" data-mode="x" id="mode-x" aria-label="× 발자국 표시" title="별이 올 수 없는 칸에 발자국(×)을 찍어요">× 발자국</button>
+            <button type="button" class="mode-btn" data-mode="star" id="mode-star" aria-label="★ 배치" title="빈칸에 별을 놓아요">★ 배치</button>
+            <button type="button" class="mode-btn" data-mode="cycle" id="mode-cycle" aria-label="발자국(×)과 별 전환" title="탭할 때마다 발자국(×) → ★ → 지우기">↻ 발자국/★</button>
           </div>
           <div class="actions">
             <button type="button" class="act-btn" id="btn-undo" disabled>↶ 실행취소</button>
@@ -224,9 +224,10 @@
             <span class="item-name">달빛 돋보기</span>
             <span class="item-count" id="cnt-magnifier">0</span>
           </button>
-          <button type="button" class="item-slot" data-item="shield" id="item-shield" title="다음 실수 1회의 하트 차감과 노미스를 지켜 줘요 (6판~)">
+          <button type="button" class="item-slot" data-item="shield" id="item-shield" title="6판부터 사용 — 다음 실수 1회의 하트 차감과 노미스를 지켜 줘요">
             <span class="item-ico" data-ico="bell"></span>
             <span class="item-name">아린의 방울</span>
+            <span class="item-lock-badge" id="shield-badge" aria-hidden="true"></span>
             <span class="item-count" id="cnt-shield">0</span>
           </button>
           <button type="button" class="item-slot" data-item="compass" id="item-compass" title="미완성 구역 1곳에 발자국을 찍어 줘요">
@@ -235,7 +236,7 @@
             <span class="item-count" id="cnt-compass">0</span>
           </button>
         </div>
-        <p class="tip" id="tap-tip">빈칸을 탭하면 ×표시 · 모드를 바꿔 ★를 놓아요.</p>
+        <p class="tip" id="tap-tip">빈칸을 탭하면 발자국(×) · 모드를 바꿔 ★를 놓아요.</p>
       </aside>
     </div>
   </main>
@@ -243,16 +244,16 @@
   <div id="modal-root" class="modal-root hidden" aria-hidden="true"></div>
 </div>
 
-<script src="./js/engine.js?v=0.6.0"></script>
-<script src="./js/puzzles.js?v=0.6.0"></script>
-<script src="./js/constellations.js?v=0.6.0"></script>
-<script src="./js/ads.js?v=0.6.0"></script>
-<script src="./js/billing.js?v=0.6.0"></script>
-<script src="./js/referral.js?v=0.6.0"></script>
-<script src="./js/telemetry.js?v=0.6.0"></script>
-<script src="./js/remote-data.js?v=0.6.0"></script>
-<script src="./js/icons.js?v=0.6.0"></script>
-<script src="./js/bgm.js?v=0.6.0"></script>
-<script src="./js/app.js?v=0.6.0"></script>
+<script src="./js/engine.js?v=0.6.1"></script>
+<script src="./js/puzzles.js?v=0.6.1"></script>
+<script src="./js/constellations.js?v=0.6.1"></script>
+<script src="./js/ads.js?v=0.6.1"></script>
+<script src="./js/billing.js?v=0.6.1"></script>
+<script src="./js/referral.js?v=0.6.1"></script>
+<script src="./js/telemetry.js?v=0.6.1"></script>
+<script src="./js/remote-data.js?v=0.6.1"></script>
+<script src="./js/icons.js?v=0.6.1"></script>
+<script src="./js/bgm.js?v=0.6.1"></script>
+<script src="./js/app.js?v=0.6.1"></script>
 </body>
 </html>

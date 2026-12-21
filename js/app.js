@@ -1,10 +1,13 @@
 /* ═══════════════════════════════════════════════════════════════
-   스타캣 StarCat v0.6.0 RC — Google Play 출시 직전 완성본
-   - 별가루 경제 밸런스 상향 (일반 +12 / ★★★ +5 = +17 · 일일 첫 +15 / 재도전 +5)
-   - 선택형 보상형 광고 정식 연결 (하트 +2 · 클리어 별가루 2배 · 강제 전면 0건)
-   - 인앱 결제 UI + 어댑터 (js/billing.js · 출시 준비 중 · 가짜 성공 금지)
-   - 친구 초대 UI + 어댑터 (js/referral.js · ?ref= 자동 채움 · 임의 지급 금지)
-   - v0.5.0 핵심 기능·starcat.save.v1 하위 호환 전부 보존
+   스타캣 StarCat v0.6.1 — 사단 피드백 반영 패치 (키링·쭤니·앵두)
+   - 1판 클리어 시 이미 해금된 아린 도감 중복 문구 제거 → 첫 별자리 축하 문구
+   - 별가루 쓰임새·냥솔 예고·하트 60분 회복·아이템 3종 사용 시점 1줄 안내 보강
+   - 클리어 모달: 다음 스테이지 → 주 CTA 먼저 · 광고 별가루 2배는 보조 버튼(아래)
+   - 교환소 가격 역전 정상화: 별의 나침반 60 → 30 (달빛 돋보기 40 아래)
+   - × 와 발자국 용어 통일 (× 발자국 · 자동 발자국(×) · ↻ 발자국/★)
+   - 1~5판 면제 구간 아린의 방울 흐림·잠금 배지(6판부터) 사전 표시
+   - 상점 스토어 준비 중 접기(기본 숨김, STORE_PREVIEW=false) · shop-msg 상단 고정 · 친구 초대 보상 예고 1줄
+   - v0.6.0 핵심 기능·starcat.save.v1 하위 호환 전부 보존
    ═══════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
@@ -20,25 +23,26 @@
   var Icons = window.StarCatIcons;
   var AudioEng = window.StarCatAudio;
   function ico(name, cls) { return Icons ? Icons.svg(name, cls) : ''; }
-  var APP_VERSION = '0.6.0';
+  var APP_VERSION = '0.6.1';
+  var STORE_PREVIEW = false; // 실연동 전 스토어 상품 UI 숨김 (Google Play 심사 리젝트 방지 · 내부 검수 시 true)
 
-  /* ═══════════ v0.6.0 밸런스 상수 ═══════════
+  /* ═══════════ v0.6.1 밸런스 상수 ═══════════
    * 하트: 최대 9 · 오답/충돌 -1 · 1~5판 및 일일 퍼즐 면제 · 60분마다 +1 · 자정 초기화 폐지
    * 별가루 보상: 일반 클리어 +12 (★★★ 보너스 +5 = 최대 +17) · 일일 퍼즐 첫 클리어 +15 / 재도전 +5
-   * 별가루 교환소 5종: 힌트권 20 · 하트 가득 회복 30 · 달빛 돋보기 40 · 아린의 방울 40 · 별의 나침반 60
+   * 별가루 교환소 5종: 힌트권 20 · 하트 가득 회복 30 · 별의 나침반 30 · 달빛 돋보기 40 · 아린의 방울 40
    * 보물상자 3의 배수 순환: 3→compass, 6→magnifier, 9→shield ... */
   var BALANCE = {
     hearts: { max: 9, exemptThroughStage: 5, recoverMinutes: 60, adReward: 2, midnightReset: false },
     dustReward: { clear: 12, threeStarBonus: 5, dailyFirst: 15, dailyRetry: 5 },
-    dustShop: { hintTicketCost: 20, heartRefillCost: 30, magnifierCost: 40, shieldCost: 40, compassCost: 60 },
+    dustShop: { hintTicketCost: 20, heartRefillCost: 30, magnifierCost: 40, shieldCost: 40, compassCost: 30 },
     items: { maxStack: 99, chestCycle: ['compass', 'magnifier', 'shield'], noMissCycle: ['magnifier', 'shield', 'compass'], noMissNeed: 3, compassMinCells: 3 },
     coach: { minMs: 3500, idleHintMs: 60000, maxAutoHints: 2, cooldownsMs: [30000, 90000] },
     autoXDefault: true
   };
   var ITEM_META = {
-    magnifier: { id: 'magnifier', name: '달빛 돋보기', icon: 'magnifier', costKey: 'magnifierCost', shortTip: '빈 정답 칸 1곳에 별을 밝혀 줘요!' },
-    shield: { id: 'shield', name: '아린의 방울', icon: 'bell', costKey: 'shieldCost', shortTip: '다음 실수 1회의 하트 차감과 노미스 기록을 지켜 줘요! (6판부터 사용)' },
-    compass: { id: 'compass', name: '별의 나침반', icon: 'compass', costKey: 'compassCost', shortTip: '미완성 색 구역 1곳에 별이 없는 칸 발자국을 찍어 줘요!' }
+    magnifier: { id: 'magnifier', name: '달빛 돋보기', icon: 'magnifier', costKey: 'magnifierCost', shortTip: '어느 스테이지에서나 사용 — 빈 정답 칸 1곳에 별을 밝혀 줘요!' },
+    shield: { id: 'shield', name: '아린의 방울', icon: 'bell', costKey: 'shieldCost', shortTip: '6판부터 사용 — 다음 실수 1회의 하트 차감과 노미스 기록을 지켜 줘요!' },
+    compass: { id: 'compass', name: '별의 나침반', icon: 'compass', costKey: 'compassCost', shortTip: '어느 스테이지에서나 사용 — 미완성 색 구역 1곳에 별이 없는 칸 발자국(×)을 찍어 줘요!' }
   };
   var CHEST_CYCLE = BALANCE.items.chestCycle;
   var DAILY_CACHE_KEY = 'starcat.daily.v1';
@@ -428,7 +432,7 @@
   function renderHearts() {
     syncHearts();
     var noteTxt = save.hearts.count >= BALANCE.hearts.max
-      ? '하트 가득 · 1~' + BALANCE.hearts.exemptThroughStage + '판·일일 퍼즐 면제'
+      ? '하트 가득 · ' + BALANCE.hearts.recoverMinutes + '분마다 1개 회복 · 1~' + BALANCE.hearts.exemptThroughStage + '판·일일 퍼즐 면제'
       : save.hearts.count > 0
         ? '다음 하트까지 약 ' + nextHeartInMin() + '분 (' + BALANCE.hearts.recoverMinutes + '분마다 +1)'
         : '하트 0 · 회복하거나 1~' + BALANCE.hearts.exemptThroughStage + '판·일일 퍼즐을 즐겨 보세요';
@@ -504,35 +508,35 @@
   var SHOP_ITEMS = [
     {
       id: 'hint-ticket', icon: 'bulb', name: '힌트권 1장',
-      desc: function () { return '이유 설명 뒤 다음 수를 놓아 줘요 · 보유 ' + save.hintTickets + '장 (잘못 놓은 별 교정은 무료!)'; },
+      desc: function () { return '이유 설명 뒤 다음 수 놓기(오답 교정 무료) · 보유 ' + save.hintTickets + '장'; },
       cost: function () { return BALANCE.dustShop.hintTicketCost; },
       canBuy: function () { return { ok: true }; },
       buy: function () { save.hintTickets++; return '힌트권 1장을 받았어요!'; }
     },
     {
       id: 'heart-refill', icon: 'heart', name: '하트 가득 회복',
-      desc: function () { return '하트를 ' + BALANCE.hearts.max + '개까지 즉시 회복 · 지금 ' + save.hearts.count + '/' + BALANCE.hearts.max; },
+      desc: function () { return BALANCE.hearts.max + '개까지 즉시 회복 · ' + BALANCE.hearts.recoverMinutes + '분마다 1개 자동 · 지금 ' + save.hearts.count + '/' + BALANCE.hearts.max; },
       cost: function () { return BALANCE.dustShop.heartRefillCost; },
       canBuy: function () { return save.hearts.count >= BALANCE.hearts.max ? { ok: false, error: '하트가 이미 가득해요.' } : { ok: true }; },
       buy: function () { grantHearts(BALANCE.hearts.max, 'dust'); return '하트가 가득 찼어요!'; }
     },
     {
       id: 'magnifier', icon: 'magnifier', name: '달빛 돋보기',
-      desc: function () { return '빈 정답 칸 1곳에 별을 밝혀요(별점 유지) · 보유 ' + save.inventory.magnifier + '개'; },
+      desc: function () { return '어느 판이든 사용 · 빈 정답 칸 1곳에 ★(별점 유지) · 보유 ' + save.inventory.magnifier + '개'; },
       cost: function () { return BALANCE.dustShop.magnifierCost; },
       canBuy: function () { return save.inventory.magnifier >= BALANCE.items.maxStack ? { ok: false, error: '보유 상한(99개)에 도달했어요.' } : { ok: true }; },
       buy: function () { save.inventory.magnifier = Math.min(BALANCE.items.maxStack, save.inventory.magnifier + 1); return '달빛 돋보기 1개를 받았어요!'; }
     },
     {
       id: 'shield', icon: 'bell', name: '아린의 방울',
-      desc: function () { return '실수 1회의 하트 차감·노미스 기록 보호(6판~) · 보유 ' + save.inventory.shield + '개'; },
+      desc: function () { return '6판부터 사용(1~' + BALANCE.hearts.exemptThroughStage + '판 면제) · 실수 1회 하트 차감·노미스 보호 · 보유 ' + save.inventory.shield + '개'; },
       cost: function () { return BALANCE.dustShop.shieldCost; },
       canBuy: function () { return save.inventory.shield >= BALANCE.items.maxStack ? { ok: false, error: '보유 상한(99개)에 도달했어요.' } : { ok: true }; },
       buy: function () { save.inventory.shield = Math.min(BALANCE.items.maxStack, save.inventory.shield + 1); return '아린의 방울 1개를 받았어요!'; }
     },
     {
       id: 'compass', icon: 'compass', name: '별의 나침반',
-      desc: function () { return '미완성 구역 1곳에 발자국을 찍어요(3칸+) · 보유 ' + save.inventory.compass + '개'; },
+      desc: function () { return '어느 판이든 사용 · 미완성 구역 1곳 발자국(×) 3칸+ · 보유 ' + save.inventory.compass + '개'; },
       cost: function () { return BALANCE.dustShop.compassCost; },
       canBuy: function () { return save.inventory.compass >= BALANCE.items.maxStack ? { ok: false, error: '보유 상한(99개)에 도달했어요.' } : { ok: true }; },
       buy: function () { save.inventory.compass = Math.min(BALANCE.items.maxStack, save.inventory.compass + 1); return '별의 나침반 1개를 받았어요!'; }
@@ -580,7 +584,8 @@
       '<span>' + ico('bell') + ' ' + save.inventory.shield + '</span>' +
       '<span>' + ico('compass') + ' ' + save.inventory.compass + '</span>' +
       '</div>' +
-      '<p style="margin-top:8px">스테이지·오늘의 퍼즐로 모은 별가루를 힌트권, 하트, 아이템으로 바꿀 수 있어요.</p>' +
+      '<p class="shop-guide">' + ico('sparkle') + ' 별가루는 <b>힌트권·하트 회복·아이템 3종</b>으로 교환해요. ' + ico('heart') + ' 하트는 <b>' + BALANCE.hearts.recoverMinutes + '분마다 1개</b> 자동 회복 (최대 ' + BALANCE.hearts.max + '개 · 1~' + BALANCE.hearts.exemptThroughStage + '판·일일 퍼즐 면제)</p>' +
+      '<p class="shop-msg ' + (msgKind || 'ok') + (msg ? '' : ' hidden') + '" id="shop-msg" role="status" aria-live="polite"></p>' +
       '<div class="shop-list">';
     SHOP_ITEMS.forEach(function (item) {
       var hi = (highlightId && highlightId === item.id) ? ' highlight' : '';
@@ -590,7 +595,7 @@
     });
     html += '</div>';
 
-    if (storeProducts.length) {
+    if (storeProducts.length && STORE_PREVIEW) {
       html += '<div class="store-sec">' +
         '<div class="store-head"><h3>' + ico('store') + ' 스토어 상품</h3><span class="store-badge">Google Play 출시 예정</span></div>' +
         '<p class="store-sub">실제 판매 가격과 결제는 Google Play 스토어 출시 후 연동되어 표시돼요.</p>' +
@@ -607,19 +612,49 @@
         '<button type="button" class="btn ghost store-foot-btn" id="btn-store-restore">' + ico('save') + ' 구매 복원</button>' +
         '<button type="button" class="btn ghost store-foot-btn" id="btn-shop-referral">' + ico('invite') + ' 친구 초대</button>' +
         '</div></div>';
+    } else {
+      // v0.6.1: 실연동 전 스토어 상품 3종·구매 복원 버튼은 기본 숨김 (Google Play 심사 리젝트 방지 + 390px 스크롤 축소)
+      html += '<div class="store-compact">' +
+        '<button type="button" class="store-toggle" id="btn-store-info" aria-expanded="false">' +
+        '<span class="store-toggle-ico">' + ico('store') + '</span>' +
+        '<span class="store-toggle-text"><b>스토어 준비 중</b><small>Google Play 출시 후 열려요</small></span>' +
+        '<span class="store-caret" aria-hidden="true">▾</span></button>' +
+        '<div class="store-info hidden" id="store-info">' +
+        '<p class="store-sub">Google Play 출시 후 인앱 상품 구매와 구매 복원이 연결돼요. 지금은 별가루 교환과 친구 초대만 이용할 수 있어요.</p></div>' +
+        '<div class="store-foot">' +
+        '<button type="button" class="btn ghost store-foot-btn" id="btn-shop-referral">' + ico('invite') + ' 친구 초대</button>' +
+        '</div></div>';
     }
 
-    html += '<p class="shop-msg ' + (msgKind || 'ok') + (msg ? '' : ' hidden') + '" id="shop-msg" role="status" aria-live="polite"></p>' +
-      '<div class="modal-actions"><button type="button" class="btn ghost" id="shop-close">닫기</button></div>';
+    html += '<div class="modal-actions"><button type="button" class="btn ghost" id="shop-close">닫기</button></div>';
     openModal(html, true);
     var msgEl = $('shop-msg');
-    if (msg && msgEl) msgEl.textContent = msg;
+    if (msg && msgEl) {
+      msgEl.textContent = msg;
+      if (msgEl.scrollIntoView) { try { msgEl.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
+    }
+    if (highlightId) {
+      var hlEl = $('modal-root').querySelector('.shop-item.highlight');
+      if (hlEl && hlEl.scrollIntoView) { try { hlEl.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
+    }
     function showShopStatus(text, kind) {
       if (!msgEl) return;
       msgEl.textContent = text;
       msgEl.className = 'shop-msg ' + (kind || 'ok');
+      if (msgEl.scrollIntoView) { try { msgEl.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
     }
     $('shop-close').addEventListener('click', closeModal);
+    var storeInfoBtn = $('btn-store-info');
+    if (storeInfoBtn) {
+      storeInfoBtn.addEventListener('click', function () {
+        var box = $('store-info');
+        if (!box) return;
+        var nowHidden = box.classList.toggle('hidden');
+        storeInfoBtn.classList.toggle('open', !nowHidden);
+        storeInfoBtn.setAttribute('aria-expanded', nowHidden ? 'false' : 'true');
+        sfx('tap');
+      });
+    }
     Array.prototype.forEach.call($('modal-root').querySelectorAll('[data-shop]'), function (btn) {
       btn.addEventListener('click', function () { buyShopItem(btn.getAttribute('data-shop')); });
     });
@@ -875,6 +910,7 @@
       (!configured
         ? '<p class="ref-notice" role="note">' + ico('sparkle') + ' 친구 초대 보상은 <b>스토어 출시 후 자동 활성화</b>돼요. 지금은 내 초대 코드를 공유하거나 친구 코드를 미리 기록해 둘 수 있어요.</p>'
         : '<p>친구에게 내 초대 코드를 공유하고, 친구가 준 코드를 입력해 보세요.</p>') +
+      '<p class="ref-reward-line">' + ico('gift') + ' 출시 후 친구와 코드를 주고받으면 <b>나와 친구 모두 하트·별가루</b>를 받을 예정이에요. (지금은 지급되지 않아요)</p>' +
       '<div class="ref-sec"><h3>내 초대 코드</h3>' +
       '<div class="ref-code-box"><span class="ref-code-val" id="ref-my-code">' + myCode + '</span>' +
       '<button type="button" class="btn ghost ref-copy-btn" id="btn-ref-copy">' + ico('save') + ' 코드 복사</button></div>' +
@@ -1212,7 +1248,7 @@
     var subEl = $('collection-next-hint');
     if (subEl) {
       subEl.textContent = nc
-        ? ('아린과 함께 시작했어요! 다음 고양이 「' + nc.cat.name + '」까지 ' + nc.remain + '판 남았어요.')
+        ? ('아린과 함께 시작했어요! 다음 고양이 「' + nc.cat.name + '」(' + nc.cat.title + ')까지 ' + nc.remain + '판 남았어요.')
         : '12고양이 별자리를 모두 깨웠어요!';
     }
     // ARIN_LORE.md 공식 3줄 서사 원문 그대로 보존
@@ -1585,7 +1621,7 @@
   function modeTip(mode) {
     return mode === 'x' ? '탭하면 발자국(×) · 한 번 더 탭하면 지워져요.'
       : mode === 'star' ? '탭하면 ★배치 · 한 번 더 탭하면 지워져요.'
-      : '×/★ 전환 모드: 탭할 때마다 발자국 → ★ → 지우기 순서예요.';
+      : '발자국(×)/★ 전환 모드: 탭할 때마다 발자국 → ★ → 지우기 순서예요.';
   }
   function updateTip() {
     if (!game) return;
@@ -1796,10 +1832,28 @@
       var slot = $('item-' + id), cntEl = $('cnt-' + id);
       var cnt = save.inventory[id] || 0;
       if (cntEl) cntEl.textContent = cnt > 0 ? '×' + cnt : '0';
+      if (id === 'shield') {
+        var badgeEl = $('shield-badge');
+        if (badgeEl) {
+          badgeEl.textContent = exempt ? ((game && game.isDaily) ? '면제' : (BALANCE.hearts.exemptThroughStage + 1) + '판부터') : '';
+        }
+      }
       if (slot) {
+        var shieldExempt = id === 'shield' && exempt;
         slot.classList.toggle('empty', cnt <= 0);
         slot.classList.toggle('armed', id === 'shield' && !!(game && game.shieldArmed));
-        slot.classList.toggle('exempt', id === 'shield' && exempt);
+        slot.classList.toggle('exempt', shieldExempt);
+        if (id === 'shield') {
+          if (shieldExempt) {
+            slot.setAttribute('aria-disabled', 'true');
+            slot.title = (game && game.isDaily)
+              ? '오늘의 퍼즐은 하트 면제라 사용할 수 없어요'
+              : (BALANCE.hearts.exemptThroughStage + 1) + '판부터 사용할 수 있어요 (1~' + BALANCE.hearts.exemptThroughStage + '판은 하트 면제)';
+          } else {
+            slot.removeAttribute('aria-disabled');
+            slot.title = '다음 실수 1회의 하트 차감과 노미스를 지켜 줘요';
+          }
+        }
         slot.disabled = tutLocked;
       }
     });
@@ -1858,7 +1912,7 @@
     if (!meta) return;
     if (id === 'shield' && heartsExempt(game.puzzle)) {
       sfx('tap');
-      flashToast('1~' + BALANCE.hearts.exemptThroughStage + '판과 일일 퍼즐은 하트 면제예요!');
+      flashToast('아린의 방울은 ' + (BALANCE.hearts.exemptThroughStage + 1) + '판부터 사용할 수 있어요! (1~' + BALANCE.hearts.exemptThroughStage + '판·일일 퍼즐은 하트 면제)');
       return;
     }
     if (id === 'shield' && game.shieldArmed) {
@@ -2461,13 +2515,18 @@
       }
     }
 
-    var reward = { newCat: -1, upgradeCat: -1, rating: rating, dustGain: dustGain, threeStarBonus: threeStarBonus, itemRewards: itemRewards };
+    var reward = { newCat: -1, upgradeCat: -1, arinFirst: false, rating: rating, dustGain: dustGain, threeStarBonus: threeStarBonus, itemRewards: itemRewards };
     if (p.no <= 12) {
       var ci = p.no - 1;
       if (!(save.twinkle[ci] >= 1)) {
         save.twinkle[ci] = 1;
-        reward.newCat = ci;
-        if (ci > 0) ui.newCatDot = true;
+        if (ci === 0) {
+          // 아린(1/12)은 시작부터 해금되어 있으므로 1판 첫 클리어는 '새 별자리 해금' 대신 첫 별자리 축하 문구를 쓴다.
+          reward.arinFirst = true;
+        } else {
+          reward.newCat = ci;
+          ui.newCatDot = true;
+        }
       }
     } else {
       var cj = (p.no - 13) % 12;
@@ -2538,6 +2597,14 @@
       html += '<div class="win-cat"><div class="wc-art">' + Cats.svg(dCat, { uid: 'win', animate: true }) + '</div>' +
         '<div class="wc-name" style="color:' + dCat.color + '">오늘의 수호 고양이 「' + dCat.name + '」</div>' +
         '<div class="wc-title">' + p.date + ' 일일 퍼즐을 클리어했어요!</div></div>';
+    } else if (reward.arinFirst) {
+      // v0.6.1: 시작부터 1/12로 해금된 아린의 중복 '새 별자리' 문구 제거 → 첫 클리어 축하
+      var cat0 = cats[0];
+      animCat = cat0;
+      html += '<div class="win-cat"><div class="wc-art">' + Cats.svg(cat0, { uid: 'win', animate: true }) + '</div>' +
+        '<div class="wc-name" style="color:' + cat0.color + '">「' + cat0.name + '」</div>' +
+        '<div class="wc-title">' + cat0.title + ' · 아린과 첫 별자리를 완성했어요!</div></div>' +
+        '<p style="text-align:center">' + cat0.desc + '</p>';
     } else if (reward.newCat >= 0) {
       var cat = cats[reward.newCat];
       animCat = cat;
@@ -2564,15 +2631,6 @@
     var bonusTxt = (reward.threeStarBonus > 0) ? ' (★★★ 보너스 +' + reward.threeStarBonus + ')' : '';
     html += '<div class="win-rewards"><span id="win-dust-val">' + ico('sparkle') + ' 별가루 +' + dustAmt + bonusTxt + '</span><span>시간 ' + timeStr + '</span><span>' + ico('flame') + ' 이번 주 ' + save.streak.weekDays.length + '/5일</span></div>';
 
-    // 선택형 보상형 광고: 별가루 2배 (일반 스테이지·일일 퍼즐 공통, 1회 한정)
-    var noAds = isNoAdsOwned();
-    var ad2xLabel = noAds
-      ? '광고 제거 적용 중 · 별가루 2배 받기 (+' + dustAmt + ')'
-      : '광고 보고 별가루 2배 (+' + dustAmt + ')';
-    html += '<div class="win-ad-row">' +
-      '<button type="button" class="btn ad-reward-btn block" id="win-ad-2x">' + ico(noAds ? 'sparkle' : 'play') + ' <span id="win-ad-2x-label">' + ad2xLabel + '</span></button>' +
-      '</div>';
-
     // 보상 아이템 획득 줄 (튜토리얼 선물 · 보물상자 · 3연속 노미스 보너스)
     if (reward.itemRewards && reward.itemRewards.length) {
       html += '<div class="win-item-box">';
@@ -2585,10 +2643,10 @@
     }
     html += '<p class="win-item-note">아이템을 써도 별점에 영향 없어요.</p>';
 
-    // 다음 목표 미리보기
+    // 다음 목표 미리보기 (냥솔 등 다음 별자리의 이름·설명까지 1줄 안내)
     if (!reward.isDaily) {
       var nc = nextCatInfo();
-      if (nc) html += '<p class="win-next-preview">다음 해금: 「' + nc.cat.name + '」까지 ' + nc.remain + '판 남았어요</p>';
+      if (nc) html += '<p class="win-next-preview">다음 별자리 「' + nc.cat.name + '」 (' + nc.cat.title + ') — ' + nc.remain + '판 더 깨면 도감에 합류해요!</p>';
     }
 
     // 일일 퍼즐 선택적 텍스트 공유 버튼 (보상과 무관, 정답 위치 비노출)
@@ -2601,6 +2659,15 @@
     html += '<div class="modal-actions">' +
       '<button type="button" class="btn ghost" id="win-home">홈으로</button>' +
       (hasNext ? '<button type="button" class="btn primary" id="win-next">다음 스테이지 →</button>' : '') +
+      '</div>';
+
+    // v0.6.1: '다음 스테이지 →' 주 CTA 아래·보상 요약 뒤에 보조(고스트) 스타일로 배치
+    var noAds = isNoAdsOwned();
+    var ad2xLabel = noAds
+      ? '광고 제거 적용 중 · 별가루 2배 받기 (+' + dustAmt + ')'
+      : '광고 보고 별가루 2배 (+' + dustAmt + ')';
+    html += '<div class="win-ad-row">' +
+      '<button type="button" class="btn ghost ad-reward-btn block" id="win-ad-2x">' + ico(noAds ? 'sparkle' : 'play') + ' <span id="win-ad-2x-label">' + ad2xLabel + '</span></button>' +
       '</div>';
     openModal(html, false);
     if (animCat) enhanceConstellationDraw($('modal-root'), animCat);
@@ -2718,7 +2785,7 @@
       '<li><span class="ri">' + ruleSvg('dots') + '</span><span>판 <b>줄 끝에 있는 작은 점 ●</b>은 그 행·열에 놓인 별 수예요. <b>빨간 점</b>은 별이 너무 많다는 뜻이에요.</span></li>' +
       '<li><span class="ri">' + ruleSvg('ok') + '</span><span>모든 행·열·구역이 딱 맞고 별이 붙지 않으면 <b>클리어!</b> 각 퍼즐의 정답은 <b>단 하나</b>예요.</span></li>' +
       '</ul>' +
-      '<p style="margin-top:10px">별을 놓으면 <b>자동 발자국</b>이 찍혀요(토글로 끌 수 있어요). 힌트는 먼저 <b>이유</b>를 보여 주고, 한 번 더 누르면 배치해요. 잘못 놓은 별 교정은 <b>무료</b>예요.</p>' +
+      '<p style="margin-top:10px">별을 놓으면 <b>자동 발자국(×)</b>이 찍혀요(토글로 끌 수 있어요). 힌트는 먼저 <b>이유</b>를 보여 주고, 한 번 더 누르면 배치해요. 잘못 놓은 별 교정은 <b>무료</b>예요.</p>' +
       '<p>' + ico('heart') + ' 하트는 최대 ' + BALANCE.hearts.max + '개 — 오답·충돌 확정 시 1개 줄지만 <b>1~' + BALANCE.hearts.exemptThroughStage + '판과 일일 퍼즐은 면제</b>예요. <b>' + BALANCE.hearts.recoverMinutes + '분마다 1개씩</b> 자동으로 회복돼요.</p>' +
       '<div class="modal-actions">' +
       (game && game.idx === 0 ? '<button type="button" class="btn ghost" id="rules-tutorial">' + ico('sparkle') + ' 따라 하기</button>' : '') +
@@ -2876,7 +2943,7 @@
   if (autoxBtnEl) autoxBtnEl.addEventListener('click', function () {
     save.settings.autoX = !save.settings.autoX; persist(); sfx('tap'); haptic(6);
     refreshGame();
-    flashToast(save.settings.autoX ? '자동 발자국 켜짐 — 별을 놓으면 발자국이 자동으로 찍혀요.' : '자동 발자국 꺼짐 — 직접 표시해 주세요.');
+    flashToast(save.settings.autoX ? '자동 발자국(×) 켜짐 — 별을 놓으면 발자국이 자동으로 찍혀요.' : '자동 발자국(×) 꺼짐 — 직접 표시해 주세요.');
   });
   $('btn-hint').addEventListener('click', onHintClick);
   $('btn-tut-skip').addEventListener('click', skipTutorial);
@@ -2999,6 +3066,7 @@
     audio: function () { return AudioEng ? AudioEng.getState() : { bgm: save.settings.bgm, sfx: save.settings.sfx, theme: save.settings.bgmTheme }; },
     icons: Icons ? Icons.names : [],
     normalizeSave: normalizeSave,
+    storePreview: STORE_PREVIEW,
     version: APP_VERSION
   };
   window.addEventListener('starcat:data', onRemoteData);

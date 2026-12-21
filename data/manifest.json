@@ -1,8 +1,8 @@
 {
-  "version": "2026.12.20.3",
-  "updatedAt": "2026-12-20T18:00:00+09:00",
+  "version": "2026.12.21.1",
+  "updatedAt": "2026-12-21T19:45:00+09:00",
   "minAppVersion": "0.3.0",
-  "appVersion": "0.6.0",
+  "appVersion": "0.6.1",
   "files": {
     "puzzles": "data/puzzles.json",
     "constellations": "data/constellations.json"

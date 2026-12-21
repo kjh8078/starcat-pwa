@@ -1,4 +1,4 @@
-# 스타캣 StarCat — Google Play 한국어 스토어 설명문 초안 (v0.6.0 RC)
+# 스타캣 StarCat — Google Play 한국어 스토어 설명문 초안 (v0.6.1)
 
 ## 앱 이름
 스타캣 — 별을 모으는 고양이 논리 퍼즐
