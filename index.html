@@ -10,23 +10,23 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="스타캣">
-<link rel="manifest" href="./manifest.json?v=0.6.2">
-<link rel="icon" href="./icons/icon-48.png?v=0.6.2" sizes="48x48" type="image/png">
-<link rel="icon" href="./icons/icon-192.png?v=0.6.2" sizes="192x192" type="image/png">
-<link rel="apple-touch-icon" href="./icons/apple-touch-icon-180.png?v=0.6.2">
-<link rel="preload" href="./fonts/starcat-hand.woff2?v=0.6.2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="./assets/arin_sheet.webp?v=0.6.2" as="image" type="image/webp">
-<link rel="stylesheet" href="./css/style.css?v=0.6.2">
+<link rel="manifest" href="./manifest.json?v=0.6.3">
+<link rel="icon" href="./icons/icon-48.png?v=0.6.3" sizes="48x48" type="image/png">
+<link rel="icon" href="./icons/icon-192.png?v=0.6.3" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon-180.png?v=0.6.3">
+<link rel="preload" href="./fonts/starcat-hand.woff2?v=0.6.3" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./assets/arin_sheet.webp?v=0.6.3" as="image" type="image/webp">
+<link rel="stylesheet" href="./css/style.css?v=0.6.3">
 </head>
 <body>
 <div id="app" class="app">
 
   <!-- SW 업데이트 배너 (새 서비스 워커 waiting 감지 시 표시) -->
   <div id="sw-update-banner" class="sw-banner hidden" role="status" aria-live="polite">
-    <span class="sw-banner-text"><span class="sym">✦</span> 새 버전 있어요</span>
+    <span class="sw-banner-text"><span data-ico="gSpark"></span> 새 버전 있어요</span>
     <div class="sw-banner-actions">
       <button type="button" id="btn-sw-apply" class="sw-banner-apply">지금 적용</button>
-      <button type="button" id="btn-sw-dismiss" class="sw-banner-close" aria-label="새 버전 알림 닫기"><span class="sym">✕</span></button>
+      <button type="button" id="btn-sw-dismiss" class="sw-banner-close" aria-label="새 버전 알림 닫기"><span data-ico="gClose"></span></button>
     </div>
   </div>
 
@@ -38,7 +38,7 @@
     <header class="hud" id="home-hud">
       <div class="hud-chips">
         <button type="button" id="hearts-home" class="hud-chip hearts-hud" aria-label="하트 회복 · 별가루 교환 열기 (60분마다 1개 자동 회복)" title="하트는 60분마다 1개씩 자동 회복돼요 (최대 9개 · 1~5판 면제)"></button>
-        <button type="button" id="hud-dust" class="hud-chip dust-chip" aria-label="별가루 교환 열기" title="별가루는 힌트권·하트 회복·아이템 교환에 써요">
+        <button type="button" id="hud-dust" class="hud-chip dust-chip" aria-label="별가루 0개, 별가루 교환 열기" title="별가루는 힌트권·하트 회복·아이템 교환에 써요">
           <span data-ico="sparkle"></span><span id="hud-dust-val" class="chip-num">0</span>
         </button>
       </div>
@@ -85,7 +85,7 @@
         </div>
         <p id="home-pet-hint" class="pet-hint hidden">아린을 눌러 보세요</p>
         <p id="home-line" class="home-line">오늘 밤 별을 모아 볼까요?</p>
-        <div id="home-progress" class="home-progress" aria-label="별지도 진행률">
+        <div id="home-progress" class="home-progress" aria-label="완료 0판 / 24판">
           <div class="hp-track"><div class="hp-fill" id="home-progress-fill"></div></div>
           <span class="hp-label" id="home-progress-label">24판 중 0판 · 다음 고양이까지 2판</span>
         </div>
@@ -104,7 +104,7 @@
         </div>
         <button type="button" id="btn-daily" class="btn ghost hero-daily" aria-label="오늘의 퍼즐 도전">
           <span class="hd-left"><span data-ico="calendar"></span> 오늘의 퍼즐 <span class="daily-dot" id="daily-dot" aria-hidden="true"></span></span>
-          <small id="daily-status">6×6 · 1<span class="sym">★</span></small>
+          <small id="daily-status" aria-label="6×6 · 목표 별 1개">6×6 · 목표 <span data-ico="gStar"></span> 1개</small>
         </button>
       </div>
     </section>
@@ -114,7 +114,7 @@
       <div class="view-head">
         <h2><span data-ico="map"></span> 별지도</h2>
         <div class="view-meta">
-          <span class="view-badge" id="map-progress">0/24</span>
+          <span class="view-badge" id="map-progress" aria-label="완료 0판 / 24판">0/24</span>
           <span class="view-badge streak-badge" id="map-streak"></span>
         </div>
       </div>
@@ -127,7 +127,7 @@
     <section id="view-collection" class="sub-view hidden" aria-label="고양이 도감">
       <div class="view-head">
         <h2><span data-ico="cat"></span> 고양이 도감</h2>
-        <span class="view-badge" id="collection-count">1/12</span>
+        <span class="view-badge" id="collection-count" aria-label="해금한 고양이 1/12">1/12</span>
       </div>
       <p class="view-sub" id="collection-next-hint"></p>
       <div id="tab-collection"></div>
@@ -148,7 +148,7 @@
     <button type="button" class="tabbar-btn" id="tab-btn-collection" data-view="collection">
       <span class="tb-ico" data-ico="cat"></span>
       <span class="tb-label">도감</span>
-      <span class="tb-badge" id="tab-badge-collection">1/12</span>
+      <span class="tb-badge" id="tab-badge-collection" aria-label="해금한 고양이 1/12">1/12</span>
       <span class="tb-dot hidden" id="tab-dot-collection" aria-hidden="true"></span>
     </button>
   </nav>
@@ -156,11 +156,11 @@
   <!-- ═══════════ 게임 ═══════════ -->
   <main id="screen-game" class="screen" aria-label="퍼즐">
     <header class="game-top">
-      <button type="button" id="btn-back" class="icon-btn" aria-label="돌아가기"><span class="sym">←</span></button>
+      <button type="button" id="btn-back" class="icon-btn" aria-label="돌아가기"><span data-ico="gBack"></span></button>
       <div class="game-title">
         <span class="g-no" id="game-stage-label">스테이지 1</span>
-        <span class="pill" id="game-tier-label">아기별 · 5×5 · 1<span class="sym">★</span></span>
-        <span class="game-timer" id="game-timer">00:00</span>
+        <span class="pill" id="game-tier-label" aria-label="아기별 · 5×5 · 목표 별 1개">아기별 · 5×5 · 목표 <span data-ico="gStar"></span> 1개</span>
+        <span class="game-timer" id="game-timer" role="timer" aria-label="경과 시간 0분 0초">00:00</span>
       </div>
       <button type="button" id="btn-rules" class="icon-btn rules-q-btn" aria-label="규칙 보기">?</button>
     </header>
@@ -173,7 +173,7 @@
 
     <!-- 스테이지 1 따라-누르기 튜토리얼 말풍선 바 -->
     <div id="tutorial-bar" class="tut-bar hidden">
-      <img class="tut-avatar" src="./assets/arin/arin_holdstar.png?v=0.6.2" alt="" aria-hidden="true">
+      <img class="tut-avatar" src="./assets/arin/arin_holdstar.png?v=0.6.3" alt="" aria-hidden="true">
       <div id="tutorial-bubble" class="tut-bubble" role="status" aria-live="polite"></div>
       <button type="button" id="btn-tut-skip" class="tut-skip" aria-label="튜토리얼 건너뛰기">건너뛰기</button>
     </div>
@@ -181,7 +181,7 @@
     <!-- 2·3판 단계별 가이드 & 4판+ 힌트 이유 코치 바 (레이아웃 시프트 방지 높이 예약) -->
     <div class="coach-slot" id="coach-slot">
       <div id="coach-bar" class="coach-bar hidden" role="status" aria-live="polite">
-        <img class="coach-avatar" src="./assets/arin/arin_holdstar.png?v=0.6.2" alt="" aria-hidden="true">
+        <img class="coach-avatar" src="./assets/arin/arin_holdstar.png?v=0.6.3" alt="" aria-hidden="true">
         <span id="coach-text" class="coach-text"></span>
       </div>
     </div>
@@ -208,35 +208,35 @@
             <button type="button" id="btn-autox" class="autox-toggle" aria-pressed="true" aria-label="자동 발자국(×) 표시 켜기/끄기">자동 발자국(×) <b id="autox-state">ON</b></button>
           </div>
           <div class="mode-toggle" role="group" aria-label="칸 표시 모드">
-            <button type="button" class="mode-btn active" data-mode="x" id="mode-x" aria-label="× 발자국 표시" title="별이 올 수 없는 칸에 발자국(×)을 찍어요">× 발자국</button>
-            <button type="button" class="mode-btn" data-mode="star" id="mode-star" aria-label="★ 배치" title="빈칸에 별을 놓아요"><span class="sym">★</span> 배치</button>
-            <button type="button" class="mode-btn" data-mode="cycle" id="mode-cycle" aria-label="발자국(×)과 별 전환" title="탭할 때마다 발자국(×) → ★ → 지우기"><span class="sym">↻</span> 발자국/<span class="sym">★</span></button>
+            <button type="button" class="mode-btn active" data-mode="x" id="mode-x" aria-label="발자국 표시" title="별이 올 수 없는 칸에 발자국(×)을 찍어요">× 발자국</button>
+            <button type="button" class="mode-btn" data-mode="star" id="mode-star" aria-label="별 배치" title="빈칸에 별을 놓아요"><span data-ico="gStar"></span> 배치</button>
+            <button type="button" class="mode-btn" data-mode="cycle" id="mode-cycle" aria-label="발자국과 별 전환" title="탭할 때마다 발자국(×), 별, 지우기 순서로 전환해요"><span data-ico="gCycle"></span> 발자국/<span data-ico="gStar"></span></button>
           </div>
           <div class="actions">
-            <button type="button" class="act-btn" id="btn-undo" disabled><span class="sym">↶</span> 실행취소</button>
-            <button type="button" class="act-btn hint" id="btn-hint"><span data-ico="bulb"></span> <span id="hint-label">힌트</span> <span class="ad-chip" id="hint-chip">이유 보기</span></button>
+            <button type="button" class="act-btn" id="btn-undo" disabled><span data-ico="gUndo"></span> 실행취소</button>
+            <button type="button" class="act-btn hint" id="btn-hint" aria-label="힌트 이유 보기"><span data-ico="bulb"></span> <span id="hint-label">힌트</span> <span class="ad-chip" id="hint-chip">이유 보기</span></button>
           </div>
         </div>
         <!-- 보상 아이템 3종 슬롯 -->
         <div id="item-bar" class="item-bar" role="group" aria-label="보상 아이템">
-          <button type="button" class="item-slot" data-item="magnifier" id="item-magnifier" title="빈 정답 칸 1곳에 ★을 밝혀요">
+          <button type="button" class="item-slot" data-item="magnifier" id="item-magnifier" aria-label="달빛 돋보기, 보유 0개" title="빈 정답 칸 1곳에 별을 밝혀요">
             <span class="item-ico" data-ico="magnifier"></span>
             <span class="item-name">달빛 돋보기</span>
             <span class="item-count" id="cnt-magnifier">0</span>
           </button>
-          <button type="button" class="item-slot" data-item="shield" id="item-shield" title="6판부터 사용 — 다음 실수 1회의 하트 차감과 노미스를 지켜 줘요">
+          <button type="button" class="item-slot" data-item="shield" id="item-shield" aria-label="아린의 방울, 보유 0개" title="6판부터 사용 — 다음 실수 1회의 하트 차감과 노미스를 지켜 줘요">
             <span class="item-ico" data-ico="bell"></span>
             <span class="item-name">아린의 방울</span>
             <span class="item-lock-badge" id="shield-badge" aria-hidden="true"></span>
             <span class="item-count" id="cnt-shield">0</span>
           </button>
-          <button type="button" class="item-slot" data-item="compass" id="item-compass" title="미완성 구역 1곳에 발자국을 찍어 줘요">
+          <button type="button" class="item-slot" data-item="compass" id="item-compass" aria-label="별의 나침반, 보유 0개" title="미완성 구역 1곳에 발자국을 찍어 줘요">
             <span class="item-ico" data-ico="compass"></span>
             <span class="item-name">별의 나침반</span>
             <span class="item-count" id="cnt-compass">0</span>
           </button>
         </div>
-        <p class="tip" id="tap-tip">빈칸을 탭하면 발자국(×) · 모드를 바꿔 <span class="sym">★</span>를 놓아요.</p>
+        <p class="tip" id="tap-tip">빈칸을 탭하면 발자국(×) · 모드를 바꿔 <span data-ico="gStar"></span> 별을 놓아요.</p>
       </aside>
     </div>
   </main>
@@ -244,16 +244,16 @@
   <div id="modal-root" class="modal-root hidden" aria-hidden="true"></div>
 </div>
 
-<script src="./js/engine.js?v=0.6.2"></script>
-<script src="./js/puzzles.js?v=0.6.2"></script>
-<script src="./js/constellations.js?v=0.6.2"></script>
-<script src="./js/ads.js?v=0.6.2"></script>
-<script src="./js/billing.js?v=0.6.2"></script>
-<script src="./js/referral.js?v=0.6.2"></script>
-<script src="./js/telemetry.js?v=0.6.2"></script>
-<script src="./js/remote-data.js?v=0.6.2"></script>
-<script src="./js/icons.js?v=0.6.2"></script>
-<script src="./js/bgm.js?v=0.6.2"></script>
-<script src="./js/app.js?v=0.6.2"></script>
+<script src="./js/engine.js?v=0.6.3"></script>
+<script src="./js/puzzles.js?v=0.6.3"></script>
+<script src="./js/constellations.js?v=0.6.3"></script>
+<script src="./js/icons.js?v=0.6.3"></script>
+<script src="./js/ads.js?v=0.6.3"></script>
+<script src="./js/billing.js?v=0.6.3"></script>
+<script src="./js/referral.js?v=0.6.3"></script>
+<script src="./js/telemetry.js?v=0.6.3"></script>
+<script src="./js/remote-data.js?v=0.6.3"></script>
+<script src="./js/bgm.js?v=0.6.3"></script>
+<script src="./js/app.js?v=0.6.3"></script>
 </body>
 </html>

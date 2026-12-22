@@ -1,10 +1,9 @@
 /* ═══════════════════════════════════════════════════════════════
-   스타캣 StarCat v0.6.2 — 벤치마킹 기반 경제·UX 재설계
-   - 목업 광고 개발 문구 CONFIG.debug(기본 false) 뒤로 분리
-   - 토스트 생명주기 clearToasts() 신설 (전환·리셋·모달·승리 시 잔류 차단)
-   - 조사 유틸 josa(word, pair) 적용 · 기호 폰트 스택 .sym 분리
-   - 파밍 상한: 첫 클리어 12(+3★5) / 재클리어 3(첫 3★만 +5) / 일일 15·2 / 반복 일일 캡 30 / 광고 2배 첫·일일첫 3회 / 광고 하트 5회
-   - 상점 버튼 대비 개선 (#1e1740 + currentColor) · 클리어 모달 다음 별자리 예고 1줄(실루엣+이름 가림)
+   스타캣 StarCat v0.6.3 — 글리프 SVG 전수 교체 · 접근성·라벨 · 톤 통일 · 힌트권 효용
+   - 특수 기호 전수 SVG 교체 (js/icons.js 13종 글리프, .sym/--font-sym 제거, UI 기호 0건)
+   - 접근성·라벨 전면 정비 (상점·보유칩·목표별·타이머·진행률·아이템·모드·힌트)
+   - 다음 고양이 이름 가림 통일(maskCatName) · 힌트 1단계 중복 토스트 제거
+   - 힌트권 효용: 이유 무료 · 1~3판 튜토리얼 무료 · 4판+·일일 배치 시 힌트권 1장(0장 시 획득 모달: 보상형 광고 3회/일 · 별가루 20개) · 오답 교정 무료 · pendingHint 보존
    - 기존 보존 항목 및 starcat.save.v1 하위 호환 전부 유지
    ═══════════════════════════════════════════════════════════════ */
 (function () {
@@ -21,7 +20,29 @@
   var Icons = window.StarCatIcons;
   var AudioEng = window.StarCatAudio;
   function ico(name, cls) { return Icons ? Icons.svg(name, cls) : ''; }
-  function sym(ch) { return '<span class="sym">' + ch + '</span>'; }
+  var GLYPH_MAP = {
+    '\u2605': 'gStar',
+    '\u2606': 'gStarOutline',
+    '\u2726': 'gSpark',
+    '\u2727': 'gSparkOutline',
+    '\u2715': 'gClose',
+    '\u2190': 'gBack',
+    '\u2192': 'gNext',
+    '\u21BB': 'gCycle',
+    '\u21B6': 'gUndo',
+    '\u25BE': 'gCaret',
+    '\u2713': 'gCheck',
+    '\u25B6': 'gPlay',
+    '\u25CF': 'gDot'
+  };
+  function sym(ch, cls) {
+    var s = String(ch || ''), out = '';
+    for (var i = 0; i < s.length; i++) {
+      var g = GLYPH_MAP[s.charAt(i)];
+      out += g ? ico(g, cls) : s.charAt(i);
+    }
+    return out;
+  }
   var josa = window.StarCatJosa || (function () {
     var PAIRS = { '은/는': ['은', '는'], '이/가': ['이', '가'], '을/를': ['을', '를'], '와/과': ['과', '와'], '과/와': ['과', '와'] };
     return function (word, pair) {
@@ -44,20 +65,20 @@
     if (s.length <= 1) return '?';
     return s.charAt(0) + '?'.repeat(s.length - 1);
   }
-  var APP_VERSION = '0.6.2';
+  var APP_VERSION = '0.6.3';
   var STORE_PREVIEW = false; // 실연동 전 스토어 상품 UI 숨김 (Google Play 심사 리젝트 방지 · 내부 검수 시 true)
 
-  /* ═══════════ v0.6.2 밸런스 상수 ═══════════
+  /* ═══════════ v0.6.3 밸런스 상수 ═══════════
    * 하트: 최대 9 · 오답/충돌 -1 · 1~5판 및 일일 퍼즐 면제 · 60분마다 +1 · 자정 초기화 폐지
-   * 별가루 보상: 첫 클리어 +12 (첫 ★★★ 보너스 +5 = 최대 +17) · 재클리어 +3 (첫 ★★★ 달성 시만 +5)
+   * 별가루 보상: 첫 클리어 +12 (첫 3별 보너스 +5 = 최대 +17) · 재클리어 +3 (첫 3별 달성 시만 +5)
    *            일일 첫 클리어 +15 · 일일 재도전 +2 · 반복 보상(재클리어+일일재도전) 일일 캡 30
-   * 광고 일일 상한: 별가루 2배(첫 클리어·일일 첫 클리어만) 3회/일 · 하트 +2 5회/일
+   * 광고 일일 상한: 별가루 2배(첫 클리어·일일 첫 클리어만) 3회/일 · 하트 +2 5회/일 · 힌트권 +1 3회/일
    * 별가루 교환소 5종: 힌트권 20 · 하트 가득 회복 30 · 별의 나침반 30 · 달빛 돋보기 40 · 아린의 방울 40
    * 보물상자 3의 배수 순환: 3→compass, 6→magnifier, 9→shield ... */
   var BALANCE = {
     hearts: { max: 9, exemptThroughStage: 5, recoverMinutes: 60, adReward: 2, midnightReset: false },
     dustReward: { clear: 12, reClear: 3, threeStarBonus: 5, dailyFirst: 15, dailyRetry: 2, repeatDailyCap: 30 },
-    adCaps: { dust2xDaily: 3, heartDaily: 5 },
+    adCaps: { dust2xDaily: 3, heartDaily: 5, hintDaily: 3 },
     dustShop: { hintTicketCost: 20, heartRefillCost: 30, magnifierCost: 40, shieldCost: 40, compassCost: 30 },
     items: { maxStack: 99, chestCycle: ['compass', 'magnifier', 'shield'], noMissCycle: ['magnifier', 'shield', 'compass'], noMissNeed: 3, compassMinCells: 3 },
     coach: { minMs: 3500, idleHintMs: 60000, maxAutoHints: 2, cooldownsMs: [30000, 90000] },
@@ -76,10 +97,10 @@
   var UNKNOWN = 0, STAR = 1, EMPTY = 2;
   var SAVE_KEY = 'starcat.save.v1';
   var TIERS = [
-    { id: 1, icon: 'moon', name: '아기별', meta: '4×4~5×5 · 1★' },
-    { id: 2, icon: 'halfMoon', name: '초승달', meta: '6×6 · 1★' },
-    { id: 3, icon: 'fullMoon', name: '보름달', meta: '8×8 · 2★' },
-    { id: 4, icon: 'galaxy', name: '은하수', meta: '10×10 · 2★' }
+    { id: 1, icon: 'moon', name: '아기별', meta: '4×4~5×5 · 목표 별 1개' },
+    { id: 2, icon: 'halfMoon', name: '초승달', meta: '6×6 · 목표 별 1개' },
+    { id: 3, icon: 'fullMoon', name: '보름달', meta: '8×8 · 목표 별 2개' },
+    { id: 4, icon: 'galaxy', name: '은하수', meta: '10×10 · 목표 별 2개' }
   ];
   var REGION_COLORS = ['#8ec5ff', '#ff9ec4', '#b9a7ff', '#7fe3c4', '#ffe07a', '#ff9a6e', '#ff8ae0', '#a6e06a', '#c0d4ff', '#7fd9e8'];
   var WEEKDAY_LABELS = ['월', '화', '수', '목', '금', '토', '일'];
@@ -88,12 +109,12 @@
   function tutorialSteps() {
     var total = PUZZLES[0] ? PUZZLES[0].solution.length : 4;
     var first = HAS_MULTI_STAR
-      ? '한 줄에 ★ 하나! (큰 판은 정해진 수만큼) 반짝이는 칸을 눌러 보세요.'
-      : '한 줄에 ★ 하나! 반짝이는 칸을 눌러 첫 번째 별을 놓아 보세요.';
+      ? '한 줄에 별 하나! (큰 판은 정해진 수만큼) 반짝이는 칸을 눌러 보세요.'
+      : '한 줄에 별 하나! 반짝이는 칸을 눌러 첫 번째 별을 놓아 보세요.';
     var steps = [
       first,
       '잘했어요! 별이 놓인 줄과 옆 칸엔 발자국이 자동으로 찍혀요.',
-      '규칙은 간단해요 — 가로·세로·색 구역마다 ★! 대각선도 안 붙어요.'
+      '규칙은 간단해요 — 가로·세로·색 구역마다 별 하나! 대각선도 안 붙어요.'
     ];
     while (steps.length < total - 1) steps.push('좋아요! 별끼리 닿지 않게 하나만 더 놓아 보세요.');
     steps.push('마지막 별! 이 칸을 누르면 스테이지 1 성공이에요!');
@@ -135,7 +156,7 @@
       starDust: 0,
       hintTickets: 0,
       dustFarmDay: { date: '', earned: 0 },
-      adCaps: { date: '', dust2x: 0, heart: 0 },
+      adCaps: { date: '', dust2x: 0, heart: 0, hint: 0 },
       hearts: { count: BALANCE.hearts.max, updatedAt: 0 },
       streak: { count: 0, last: '', weekStart: '', weekDays: [], freezes: 1, freezeAskedDate: '' },
       settings: { sound: true, bgm: true, sfx: true, autoX: BALANCE.autoXDefault, bgmTheme: 'dawn', lastBgm: true, lastSfx: true },
@@ -252,7 +273,8 @@
       adCaps: {
         date: adCapsDate,
         dust2x: clampInt(adCapsIn.dust2x, 0, BALANCE.adCaps.dust2xDaily, 0),
-        heart: clampInt(adCapsIn.heart, 0, BALANCE.adCaps.heartDaily, 0)
+        heart: clampInt(adCapsIn.heart, 0, BALANCE.adCaps.heartDaily, 0),
+        hint: clampInt(adCapsIn.hint, 0, BALANCE.adCaps.hintDaily, 0)
       },
       hearts: {
         count: clampInt(heartsIn.count, 0, BALANCE.hearts.max, BALANCE.hearts.max),
@@ -315,7 +337,9 @@
   function syncAdCaps(todayStr) {
     var today = todayStr || dateStr(new Date());
     if (!save.adCaps || save.adCaps.date !== today) {
-      save.adCaps = { date: today, dust2x: 0, heart: 0 };
+      save.adCaps = { date: today, dust2x: 0, heart: 0, hint: 0 };
+    } else if (typeof save.adCaps.hint !== 'number' || !isFinite(save.adCaps.hint)) {
+      save.adCaps.hint = 0;
     }
     return save.adCaps;
   }
@@ -492,11 +516,18 @@
       : save.hearts.count > 0
         ? '다음 하트까지 약 ' + nextHeartInMin() + '분 (' + BALANCE.hearts.recoverMinutes + '분마다 +1)'
         : '하트 0 · 회복하거나 1~' + BALANCE.hearts.exemptThroughStage + '판·일일 퍼즐을 즐겨 보세요';
+    var hLabel = '하트 ' + save.hearts.count + '/' + BALANCE.hearts.max + '개, 하트 회복 · 별가루 교환 열기';
     var hHome = $('hearts-home');
-    if (hHome) { hHome.innerHTML = heartsHtml(); hHome.classList.toggle('empty', save.hearts.count <= 0); }
+    if (hHome) { hHome.innerHTML = heartsHtml(); hHome.classList.toggle('empty', save.hearts.count <= 0); hHome.setAttribute('aria-label', hLabel); }
     var hGame = $('hearts-game'), ntGame = $('hearts-game-note');
-    if (hGame) { hGame.innerHTML = heartsHtml(); hGame.classList.toggle('empty', save.hearts.count <= 0); }
+    if (hGame) { hGame.innerHTML = heartsHtml(); hGame.classList.toggle('empty', save.hearts.count <= 0); hGame.setAttribute('aria-label', hLabel); }
     if (ntGame) ntGame.textContent = noteTxt;
+  }
+  function renderDustHud() {
+    var dustEl = $('hud-dust-val');
+    if (dustEl) dustEl.textContent = save.starDust;
+    var dustChip = $('hud-dust');
+    if (dustChip) dustChip.setAttribute('aria-label', '별가루 ' + save.starDust + '개, 별가루 교환 열기');
   }
 
   function triggerShieldBreakFx() {
@@ -578,7 +609,7 @@
     },
     {
       id: 'magnifier', icon: 'magnifier', name: '달빛 돋보기',
-      desc: function () { return '어느 판이든 사용 · 빈 정답 칸 1곳에 ★(별점 유지) · 보유 ' + save.inventory.magnifier + '개'; },
+      desc: function () { return '어느 판이든 사용 · 빈 정답 칸 1곳에 별(별점 유지) · 보유 ' + save.inventory.magnifier + '개'; },
       cost: function () { return BALANCE.dustShop.magnifierCost; },
       canBuy: function () { return save.inventory.magnifier >= BALANCE.items.maxStack ? { ok: false, error: '보유 상한(99개)에 도달했어요.' } : { ok: true }; },
       buy: function () { save.inventory.magnifier = Math.min(BALANCE.items.maxStack, save.inventory.magnifier + 1); return '달빛 돋보기 1개를 받았어요!'; }
@@ -623,7 +654,7 @@
     } else {
       return false;
     }
-    persist(); renderHearts(); renderItemBar();
+    persist(); renderHearts(); renderDustHud(); renderItemBar();
     if ($('screen-home').classList.contains('active')) renderHome();
     return true;
   }
@@ -633,21 +664,22 @@
     var storeProducts = (Billing && Billing.PRODUCTS) ? Billing.PRODUCTS : [];
     var html = '<h2>' + ico('sparkle') + ' 별가루 교환</h2>' +
       '<div class="shop-wallet">' +
-      '<span>' + ico('sparkle') + ' 별가루 ' + save.starDust + '</span>' +
-      '<span>' + ico('heart') + ' 하트 ' + save.hearts.count + '/' + BALANCE.hearts.max + '</span>' +
-      '<span>' + ico('bulb') + ' 힌트권 ' + save.hintTickets + '</span>' +
-      '<span>' + ico('magnifier') + ' ' + save.inventory.magnifier + '</span>' +
-      '<span>' + ico('bell') + ' ' + save.inventory.shield + '</span>' +
-      '<span>' + ico('compass') + ' ' + save.inventory.compass + '</span>' +
+      '<span aria-label="별가루 ' + save.starDust + '개">' + ico('sparkle') + ' 별가루 ' + save.starDust + '</span>' +
+      '<span aria-label="하트 ' + save.hearts.count + '/' + BALANCE.hearts.max + '개">' + ico('heart') + ' 하트 ' + save.hearts.count + '/' + BALANCE.hearts.max + '</span>' +
+      '<span aria-label="힌트권 ' + save.hintTickets + '장">' + ico('bulb') + ' 힌트권 ' + save.hintTickets + '</span>' +
+      '<span aria-label="달빛 돋보기 보유 ' + save.inventory.magnifier + '개">' + ico('magnifier') + ' 돋보기 ' + save.inventory.magnifier + '</span>' +
+      '<span aria-label="아린의 방울 보유 ' + save.inventory.shield + '개">' + ico('bell') + ' 방울 ' + save.inventory.shield + '</span>' +
+      '<span aria-label="별의 나침반 보유 ' + save.inventory.compass + '개">' + ico('compass') + ' 나침반 ' + save.inventory.compass + '</span>' +
       '</div>' +
       '<p class="shop-guide">' + ico('sparkle') + ' 별가루는 <b>힌트권·하트 회복·아이템 3종</b>으로 교환해요. ' + ico('heart') + ' 하트는 <b>' + BALANCE.hearts.recoverMinutes + '분마다 1개</b> 자동 회복 (최대 ' + BALANCE.hearts.max + '개 · 1~' + BALANCE.hearts.exemptThroughStage + '판·일일 퍼즐 면제)</p>' +
       '<p class="shop-msg ' + (msgKind || 'ok') + (msg ? '' : ' hidden') + '" id="shop-msg" role="status" aria-live="polite"></p>' +
       '<div class="shop-list">';
     SHOP_ITEMS.forEach(function (item) {
       var hi = (highlightId && highlightId === item.id) ? ' highlight' : '';
+      var cost = item.cost();
       html += '<div class="shop-item' + hi + '"><span class="si-icon">' + ico(item.icon) + '</span>' +
         '<div class="si-body"><div class="si-name">' + item.name + '</div><div class="si-desc">' + item.desc() + '</div></div>' +
-        '<button type="button" class="btn primary si-buy" data-shop="' + item.id + '">' + ico('sparkle') + ' ' + item.cost() + '</button></div>';
+        '<button type="button" class="btn primary si-buy" data-shop="' + item.id + '" aria-label="' + item.name + ', 별가루 ' + cost + '개로 교환">' + ico('sparkle') + ' ' + cost + '</button></div>';
     });
     html += '</div>';
 
@@ -661,7 +693,7 @@
         var btnLabel = owned ? '적용 중' : sp.priceText;
         html += '<div class="shop-item store-item"><span class="si-icon">' + ico(sp.icon || 'store') + '</span>' +
           '<div class="si-body"><div class="si-name">' + sp.name + '</div><div class="si-desc">' + sp.desc + '</div></div>' +
-          '<button type="button" class="btn ghost si-buy store-buy" data-store="' + sp.id + '"' + (owned ? ' disabled' : '') + '>' + ico('store') + ' ' + btnLabel + '</button></div>';
+          '<button type="button" class="btn ghost si-buy store-buy" data-store="' + sp.id + '" aria-label="' + sp.name + ' ' + btnLabel + '"' + (owned ? ' disabled' : '') + '>' + ico('store') + ' ' + btnLabel + '</button></div>';
       });
       html += '</div>' +
         '<div class="store-foot">' +
@@ -674,7 +706,7 @@
         '<button type="button" class="store-toggle" id="btn-store-info" aria-expanded="false">' +
         '<span class="store-toggle-ico">' + ico('store') + '</span>' +
         '<span class="store-toggle-text"><b>스토어 준비 중</b><small>Google Play 출시 후 열려요</small></span>' +
-        '<span class="store-caret sym" aria-hidden="true">▾</span></button>' +
+        '<span class="store-caret" aria-hidden="true">' + ico('gCaret') + '</span></button>' +
         '<div class="store-info hidden" id="store-info">' +
         '<p class="store-sub">Google Play 출시 후 인앱 상품 구매와 구매 복원이 연결돼요. 지금은 별가루 교환과 친구 초대만 이용할 수 있어요.</p></div>' +
         '<div class="store-foot">' +
@@ -767,7 +799,8 @@
     }
     save.starDust -= item.cost();
     var doneMsg = item.buy();
-    persist(); renderHearts(); renderItemBar();
+    persist(); renderHearts(); renderDustHud(); renderItemBar();
+    if (game && !game.solved) refreshGame();
     if ($('screen-home').classList.contains('active')) renderHome();
     track('dust_spent', { item: item.id, cost: item.cost(), left: save.starDust });
     sfx('star');
@@ -792,7 +825,7 @@
           ? '광고 제거 적용 중 · 하트 +' + adRewardAmt + ' 받기 (오늘 ' + heartCapLeft + '회 남음)'
           : '광고 보고 하트 +' + adRewardAmt + ' (오늘 ' + heartCapLeft + '회 남음)');
     var html = '<div class="modal-head"><img class="modal-arin" src="' + heartArin + '" alt="" aria-hidden="true"><h2>' + ico('heartOff') + ' 하트 회복</h2></div>' +
-      '<div class="shop-wallet"><span>' + ico('heart') + ' 하트 ' + save.hearts.count + '/' + BALANCE.hearts.max + '</span><span>' + ico('sparkle') + ' 별가루 ' + save.starDust + '</span></div>' +
+      '<div class="shop-wallet"><span aria-label="하트 ' + save.hearts.count + '/' + BALANCE.hearts.max + '개">' + ico('heart') + ' 하트 ' + save.hearts.count + '/' + BALANCE.hearts.max + '</span><span aria-label="별가루 ' + save.starDust + '개">' + ico('sparkle') + ' 별가루 ' + save.starDust + '</span></div>' +
       '<p style="margin-top:8px" id="heart-reason"></p>' +
       '<p>하트는 <b>' + BALANCE.hearts.recoverMinutes + '분마다 1개씩</b> 자동으로 회복돼요.' +
       (!isFull ? ' 다음 하트까지 약 <b>' + nextHeartInMin() + '분</b> 남았어요.' : ' 이미 하트가 가득해요.') + '</p>' +
@@ -926,7 +959,7 @@
       row('snd-sfx', '효과음 (SFX)', sfxOn) +
       '<div class="bgm-now-row">' +
       '<span class="bgm-now-text" id="bgm-now">' + (bgmOn ? '지금 흐르는 음악: ' + aState.themeName : 'BGM이 꺼져 있어요') + '</span>' +
-      '<button type="button" class="btn ghost bgm-next-btn" id="btn-bgm-next"' + (bgmOn ? '' : ' disabled') + '>다음 곡 ' + sym('▶') + '</button>' +
+      '<button type="button" class="btn ghost bgm-next-btn" id="btn-bgm-next"' + (bgmOn ? '' : ' disabled') + '>다음 곡 ' + ico('gPlay') + '</button>' +
       '</div></div>' +
       '<div class="settings-sec"><h3>데이터</h3><div class="settings-btn-row">' +
       '<button type="button" class="btn ghost block" id="btn-backup">' + ico('save') + ' 데이터 백업 · 복원</button>' +
@@ -1149,8 +1182,7 @@
   function renderHome() {
     syncWeeklyStreak();
     renderHearts();
-    var dustEl = $('hud-dust-val');
-    if (dustEl) dustEl.textContent = save.starDust;
+    renderDustHud();
     var sndBtn = $('btn-sound');
     if (sndBtn) {
       sndBtn.innerHTML = ico(save.settings.sound ? 'sound' : 'soundOff');
@@ -1162,10 +1194,14 @@
     var mapBadge = $('tab-badge-map');
     if (mapBadge) {
       mapBadge.textContent = cl + '/' + total;
+      mapBadge.setAttribute('aria-label', '완료 ' + cl + '판 / ' + total + '판');
       mapBadge.classList.toggle('hidden', cl < 1);
     }
     var colBadge = $('tab-badge-collection');
-    if (colBadge) colBadge.textContent = catsU + '/' + Cats.list.length;
+    if (colBadge) {
+      colBadge.textContent = catsU + '/' + Cats.list.length;
+      colBadge.setAttribute('aria-label', '해금한 고양이 ' + catsU + '/' + Cats.list.length);
+    }
     var colDot = $('tab-dot-collection');
     if (colDot) colDot.classList.toggle('hidden', !ui.newCatDot);
 
@@ -1185,23 +1221,29 @@
     var petHint = $('home-pet-hint');
     if (petHint) petHint.classList.toggle('hidden', !!save.petTapped);
 
-    // 1줄 대사 (#home-line) + 얇은 진행 바
+    // 1줄 대사 (#home-line) + 얇은 진행 바 (다음 고양이 이름 가림 통일)
     var next = nextStageIdx();
     var freshUser = !save.cleared[PUZZLES[0].id] && cl === 0;
     var nc = nextCatInfo();
+    var maskedNext = nc ? maskCatName(nc.cat.name) : '';
     var lineEl = $('home-line');
     if (lineEl) {
       if (freshUser) lineEl.textContent = '오늘 밤 별을 모아 볼까요?';
       else if (next < 0) lineEl.textContent = '별자리를 모두 모았어요!';
-      else if (nc) lineEl.textContent = '다음엔 「' + nc.cat.name + '」' + josa(nc.cat.name, '이/가') + ' 기다려요';
+      else if (nc) lineEl.textContent = '다음 고양이 「' + maskedNext + '」가 기다려요';
       else lineEl.textContent = '별자리를 모두 모았어요!';
     }
-    var fillEl = $('home-progress-fill'), lblEl = $('home-progress-label');
+    var hpEl = $('home-progress'), fillEl = $('home-progress-fill'), lblEl = $('home-progress-label');
     if (fillEl) fillEl.style.width = Math.round((cl / total) * 100) + '%';
     if (lblEl) {
       lblEl.textContent = nc
-        ? (total + '판 중 ' + cl + '판 · 「' + nc.cat.name + '」까지 ' + nc.remain + '판')
+        ? (total + '판 중 ' + cl + '판 · 다음 고양이 「' + maskedNext + '」까지 ' + nc.remain + '판')
         : (total + '판 중 ' + cl + '판 완성');
+    }
+    if (hpEl) {
+      hpEl.setAttribute('aria-label', nc
+        ? ('완료 ' + cl + '판 / ' + total + '판, 다음 고양이 「' + maskedNext + '」까지 ' + nc.remain + '판')
+        : ('완료 ' + cl + '판 / ' + total + '판, 모든 별자리 완성'));
     }
     renderHeroArc();
 
@@ -1220,14 +1262,22 @@
     }
     if (zeroGuide) zeroGuide.classList.toggle('hidden', !zeroBlocked);
 
-    // 오늘의 퍼즐 버튼 (미완료 골드 점 / 완료 체크)
+    // 오늘의 퍼즐 버튼 (미완료 골드 점 / 완료 체크 SVG)
     var dailyBtn = $('btn-daily'), dailyStatus = $('daily-status');
     if (dailyBtn && dailyStatus) {
       var today = dateStr(new Date());
       var shortDay = today.slice(5).replace('-', '/');
       var dailyDone = !!(save.dailyCleared && save.dailyCleared[today]);
       dailyBtn.classList.toggle('done', dailyDone);
-      dailyStatus.textContent = dailyDone ? (shortDay + ' · ✓ 완료') : (shortDay + ' · 6×6 · 1★');
+      dailyStatus.innerHTML = dailyDone
+        ? (shortDay + ' · ' + ico('gCheck') + ' 완료')
+        : (shortDay + ' · 6×6 · 목표 ' + ico('gStar') + ' 1개');
+      dailyStatus.setAttribute('aria-label', dailyDone
+        ? (shortDay + ' · 완료')
+        : (shortDay + ' · 6×6 · 목표 별 1개'));
+      dailyBtn.setAttribute('aria-label', dailyDone
+        ? ('오늘의 퍼즐, ' + shortDay + ' 완료')
+        : ('오늘의 퍼즐 도전, ' + shortDay + ' 6×6 목표 별 1개'));
     }
 
     renderMapView();
@@ -1236,13 +1286,17 @@
 
   function ratingHtml(r) {
     var h = '';
-    for (var i = 0; i < 3; i++) h += i < r ? sym('★') : '<span class="dim sym">★</span>';
+    for (var i = 0; i < 3; i++) h += i < r ? ico('gStar') : ico('gStar', 'dim');
     return h;
   }
 
   function renderMapView() {
     var cl = clearedCount(), total = PUZZLES.length;
-    var mp = $('map-progress'); if (mp) mp.textContent = cl + '/' + total;
+    var mp = $('map-progress');
+    if (mp) {
+      mp.textContent = cl + '/' + total;
+      mp.setAttribute('aria-label', '완료 ' + cl + '판 / ' + total + '판');
+    }
     var ms = $('map-streak');
     if (ms) ms.innerHTML = ico('flame') + ' ' + (save.streak.count || 0) + '일';
 
@@ -1258,9 +1312,9 @@
         var dt = new Date(monDate.getTime() + d * 86400000);
         var ds = dateStr(dt);
         var done = save.streak.weekDays.indexOf(ds) !== -1;
-        cells += '<div class="wk-day' + (done ? ' done' : '') + (ds === today ? ' today' : '') + '">' +
+        cells += '<div class="wk-day' + (done ? ' done' : '') + (ds === today ? ' today' : '') + '" aria-label="' + WEEKDAY_LABELS[d] + '요일 ' + (done ? '완료' : '미완료') + '">' +
           '<span>' + WEEKDAY_LABELS[d] + '</span>' +
-          '<span class="wk-mark">' + (done ? sym('★') : '·') + '</span></div>';
+          '<span class="wk-mark" aria-hidden="true">' + (done ? ico('gStar') : '·') + '</span></div>';
       }
       wkEl.innerHTML = '<div class="wk-top"><span class="wk-title">' + ico('flame') + ' ' + goalText + '</span>' +
         '<span class="wk-freeze">' + ico('freeze') + ' 동결권 ' + save.streak.freezes + '개</span></div>' +
@@ -1288,7 +1342,7 @@
       svg += '</svg>';
       var nc = nextCatInfo();
       csEl.innerHTML = svg + '<div class="cs-caption"><span>고양이 별자리 <b>' + u + '/' + n + '</b></span><span>' +
-        (nc ? '다음 「' + nc.cat.name + '」까지 ' + nc.remain + '판' : '12별자리 모두 깨어남!') + '</span></div>';
+        (nc ? '다음 고양이 「' + maskCatName(nc.cat.name) + '」까지 ' + nc.remain + '판' : '12별자리 모두 깨어남!') + '</span></div>';
     }
 
     renderStages();
@@ -1305,10 +1359,11 @@
         var cls = 'stage' + (rec ? ' cleared' : '') + (unlocked ? '' : ' locked') + (i === next ? ' current' : '');
         var dot = (p.no <= 12) ? '<span class="cat-dot" style="background:' + Cats.list[p.no - 1].color + '"></span>' : '';
         if (unlocked) {
-          html += '<button type="button" class="' + cls + '" data-stage="' + i + '" aria-label="스테이지 ' + p.no + '">' + dot +
+          var stLabel = rec ? ('스테이지 ' + p.no + ', 별점 ' + (rec.rating || 1) + '점') : ('스테이지 ' + p.no + ', 미완료');
+          html += '<button type="button" class="' + cls + '" data-stage="' + i + '" aria-label="' + stLabel + '">' + dot +
             '<span class="no">' + p.no + '</span><span class="rate">' + (rec ? ratingHtml(rec.rating || 1) : '&nbsp;') + '</span></button>';
         } else {
-          html += '<button type="button" class="' + cls + '" data-stage="' + i + '" aria-label="스테이지 ' + p.no + ' 잠김">' + dot +
+          html += '<button type="button" class="' + cls + '" data-stage="' + i + '" aria-label="스테이지 ' + p.no + ', 잠김">' + dot +
             '<span class="stage-lock">' + ico('lock') + '</span><span class="no">' + p.no + '</span></button>';
         }
       });
@@ -1319,12 +1374,18 @@
 
   function renderCollection() {
     var catsU = unlockedCats();
-    var ccEl = $('collection-count'); if (ccEl) ccEl.textContent = catsU + '/' + Cats.list.length;
+    var ccEl = $('collection-count');
+    if (ccEl) {
+      ccEl.textContent = catsU + '/' + Cats.list.length;
+      ccEl.setAttribute('aria-label', '해금한 고양이 ' + catsU + '/' + Cats.list.length);
+    }
     var nc = nextCatInfo();
     var subEl = $('collection-next-hint');
     if (subEl) {
       subEl.textContent = nc
-        ? ('아린과 함께 시작했어요! 다음 고양이 「' + nc.cat.name + '」(' + nc.cat.title + ')까지 ' + nc.remain + '판 남았어요.')
+        ? (catsU <= 1
+          ? ('아린과 함께 시작했어요! 다음 고양이 「' + maskCatName(nc.cat.name) + '」까지 ' + nc.remain + '판 남았어요.')
+          : ('다음 고양이 「' + maskCatName(nc.cat.name) + '」까지 ' + nc.remain + '판 남았어요.'))
         : '12고양이 별자리를 모두 깨웠어요!';
     }
     // ARIN_LORE.md 공식 3줄 서사 원문 그대로 보존
@@ -1338,8 +1399,8 @@
     Cats.list.forEach(function (cat, i) {
       var tw = save.twinkle[i] || 0, unlocked = isCatUnlocked(i);
       var twHtml = unlocked
-        ? sym(tw >= 1 ? '✦'.repeat(Math.min(tw, 2)) + '✧'.repeat(Math.max(0, 2 - tw)) : '✦✧')
-        : sym('☆☆');
+        ? sym(tw >= 1 ? '\u2726'.repeat(Math.min(tw, 2)) + '\u2727'.repeat(Math.max(0, 2 - tw)) : '\u2726\u2727')
+        : sym('\u2606\u2606');
       var subtitle = unlocked
         ? (i === 0 && tw === 0 ? cat.title + ' · 함께하는 친구' : cat.title)
         : ('스테이지 ' + (i + 1) + ' 클리어 시 해금');
@@ -1479,7 +1540,7 @@
     if (h.kind === 'wrong-star') {
       return {
         focus: { type: 'cell', id: c },
-        text: questionStyle ? '빛나는 ★이 규칙과 어긋나지 않나요?' : '규칙에 맞지 않는 별을 찾았어요.'
+        text: questionStyle ? '빛나는 별이 규칙과 어긋나지 않나요?' : '규칙에 맞지 않는 별을 찾았어요.'
       };
     }
     // 행·열·구역 중 남은 빈칸(UNKNOWN)이 가장 적은 단위 찾기
@@ -1498,18 +1559,18 @@
     if (questionStyle) {
       return {
         focus: { type: unitType, id: unitId },
-        text: unitName + '에 남은 칸이 ' + unitUnk + '개예요. ★ 자리가 보이나요?'
+        text: unitName + '에 남은 칸이 ' + unitUnk + '개예요. 별 자리가 보이나요?'
       };
     }
     if (h.action === 'place-star') {
       return {
         focus: { type: unitType, id: unitId },
-        text: unitName + '은 남은 칸이 ' + unitUnk + '개뿐이라 ★ 자리가 정해져요!'
+        text: unitName + '은 남은 칸이 ' + unitUnk + '개뿐이라 별 자리가 정해져요!'
       };
     }
     return {
       focus: { type: unitType, id: unitId },
-      text: unitName + '의 ★ 조건 때문에 발자국 칸이 정해져요!'
+      text: unitName + '의 별 조건 때문에 발자국 칸이 정해져요!'
     };
   }
 
@@ -1641,7 +1702,12 @@
     hideCoachNow();
     var zb = $('btn-zoom'); if (zb) zb.classList.toggle('hidden', p.size < 8);
     $('game-stage-label').textContent = '오늘의 퍼즐';
-    $('game-tier-label').textContent = today.slice(5).replace('-', '/') + ' · ' + p.size + '×' + p.size + ' · ' + p.stars + '★';
+    var dailyTierEl = $('game-tier-label');
+    if (dailyTierEl) {
+      var shortD = today.slice(5).replace('-', '/');
+      dailyTierEl.innerHTML = shortD + ' · ' + p.size + '×' + p.size + ' · 목표 ' + ico('gStar') + ' ' + p.stars + '개';
+      dailyTierEl.setAttribute('aria-label', shortD + ' · ' + p.size + '×' + p.size + ' · 목표 별 ' + p.stars + '개');
+    }
     setMode('star');
     if (AudioEng) AudioEng.onDailyEnter();
     refreshGame();
@@ -1680,15 +1746,20 @@
     hideCoachNow();
     var zb = $('btn-zoom'); if (zb) zb.classList.toggle('hidden', p.size < 8);
     $('game-stage-label').textContent = '스테이지 ' + p.no;
-    $('game-tier-label').textContent = tierOf(p.tier).name + ' · ' + p.size + '×' + p.size + ' · ' + p.stars + '★';
+    var stageTierEl = $('game-tier-label');
+    if (stageTierEl) {
+      var tName = tierOf(p.tier).name;
+      stageTierEl.innerHTML = tName + ' · ' + p.size + '×' + p.size + ' · 목표 ' + ico('gStar') + ' ' + p.stars + '개';
+      stageTierEl.setAttribute('aria-label', tName + ' · ' + p.size + '×' + p.size + ' · 목표 별 ' + p.stars + '개');
+    }
     setMode('star');
     if (AudioEng) AudioEng.onStageEnter(p.tier);
     refreshGame();
 
     if (game.coach && game.coach.stage === 3) {
-      showCoach('색 구역마다 ★ 하나!', 4000);
+      showCoach('색 구역마다 별 하나!', 4000);
     } else if (p.no >= 4 && save.streak.last && daysBetween(save.streak.last, dateStr(new Date())) >= 7) {
-      showCoach('오랜만이에요! 줄·구역마다 ★, 대각선 금지!', 4200);
+      showCoach('오랜만이에요! 줄·구역마다 별, 대각선 금지!', 4200);
     }
 
     save.stats.plays++; persist();
@@ -1702,8 +1773,8 @@
 
   function modeTip(mode) {
     return mode === 'x' ? '탭하면 발자국(×) · 한 번 더 탭하면 지워져요.'
-      : mode === 'star' ? '탭하면 ★배치 · 한 번 더 탭하면 지워져요.'
-      : '발자국(×)/★ 전환 모드: 탭할 때마다 발자국 → ★ → 지우기 순서예요.';
+      : mode === 'star' ? '탭하면 별 배치 · 한 번 더 탭하면 지워져요.'
+      : '발자국(×)/별 전환 모드: 탭할 때마다 발자국, 별, 지우기 순서예요.';
   }
   function updateTip() {
     if (!game) return;
@@ -1723,7 +1794,11 @@
     if (!game) return;
     var sec = game.solved ? game.elapsed : Math.floor((Date.now() - game.startedAt) / 1000);
     var m = Math.floor(sec / 60), s = sec % 60;
-    $('game-timer').textContent = ('0' + m).slice(-2) + ':' + ('0' + s).slice(-2);
+    var timerEl = $('game-timer');
+    if (timerEl) {
+      timerEl.textContent = ('0' + m).slice(-2) + ':' + ('0' + s).slice(-2);
+      timerEl.setAttribute('aria-label', '경과 시간 ' + m + '분 ' + s + '초');
+    }
   }
   function fmt2(v) { return (Math.round(v * 10) / 10).toString(); }
 
@@ -1921,9 +1996,11 @@
         }
       }
       if (slot) {
+        var meta = ITEM_META[id];
         var shieldExempt = id === 'shield' && exempt;
+        var shieldOn = id === 'shield' && !!(game && game.shieldArmed);
         slot.classList.toggle('empty', cnt <= 0);
-        slot.classList.toggle('armed', id === 'shield' && !!(game && game.shieldArmed));
+        slot.classList.toggle('armed', shieldOn);
         slot.classList.toggle('exempt', shieldExempt);
         if (id === 'shield') {
           if (shieldExempt) {
@@ -1931,10 +2008,14 @@
             slot.title = (game && game.isDaily)
               ? '오늘의 퍼즐은 하트 면제라 사용할 수 없어요'
               : (BALANCE.hearts.exemptThroughStage + 1) + '판부터 사용할 수 있어요 (1~' + BALANCE.hearts.exemptThroughStage + '판은 하트 면제)';
+            slot.setAttribute('aria-label', meta.name + ', 보유 ' + cnt + '개, ' + ((game && game.isDaily) ? '일일 퍼즐 하트 면제' : (BALANCE.hearts.exemptThroughStage + 1) + '판부터 사용 가능'));
           } else {
             slot.removeAttribute('aria-disabled');
             slot.title = '다음 실수 1회의 하트 차감과 노미스를 지켜 줘요';
+            slot.setAttribute('aria-label', meta.name + (shieldOn ? ', 켜짐' : '') + ', 보유 ' + cnt + '개');
           }
+        } else if (meta) {
+          slot.setAttribute('aria-label', meta.name + ', 보유 ' + cnt + '개');
         }
         slot.disabled = tutLocked;
       }
@@ -1958,12 +2039,31 @@
       axBtn.setAttribute('aria-pressed', save.settings.autoX ? 'true' : 'false');
       $('autox-state').textContent = save.settings.autoX ? 'ON' : 'OFF';
     }
-    // 2단계 힌트 버튼 라벨
+    // 2단계 힌트 버튼 라벨·칩·aria-label (v0.6.3 힌트권 효용 연동)
     var isStep2 = !!(game.pendingHint && game.pendingHint.sig === boardSig());
+    var freeStage = isHintFreeStage(p);
+    var tickets = save.hintTickets || 0;
     var hBtn = $('btn-hint'), hLbl = $('hint-label'), chip = $('hint-chip');
     if (hBtn) hBtn.classList.toggle('step2', isStep2);
     if (hLbl) hLbl.textContent = isStep2 ? '힌트 배치' : '힌트';
-    if (chip) chip.textContent = isStep2 ? (save.hintTickets > 0 ? '힌트권 ' + save.hintTickets : '배치') : (save.hintTickets > 0 ? '이유 · 힌트권 ' + save.hintTickets : '이유 보기');
+    var chipText, hintAria;
+    if (freeStage) {
+      chipText = '튜토리얼 무료';
+      hintAria = isStep2 ? '힌트 배치, 튜토리얼 무료' : '힌트 이유 보기, 튜토리얼 무료';
+    } else if (isStep2) {
+      if (tickets > 0) {
+        chipText = '힌트권 ' + tickets + '장 사용';
+        hintAria = '힌트 배치, 힌트권 1장 사용, 보유 ' + tickets + '장';
+      } else {
+        chipText = '힌트권 0장';
+        hintAria = '힌트 배치, 힌트권 0장, 획득 방법 열기';
+      }
+    } else {
+      chipText = '이유 · 힌트권 ' + tickets + '장';
+      hintAria = '힌트 이유 보기, 보유 힌트권 ' + tickets + '장';
+    }
+    if (chip) chip.textContent = chipText;
+    if (hBtn) hBtn.setAttribute('aria-label', hintAria);
 
     var undoBtn = $('btn-undo');
     if (undoBtn) {
@@ -2178,7 +2278,7 @@
     save.tutorialDone = true; persist();
     track('tutorial_skip', { where: 'bar' });
     sfx('tap'); setMode('star'); refreshGame();
-    flashToast('튜토리얼을 건너뛰었어요. ★ 배치 모드로 자유롭게 풀어 보세요!');
+    flashToast('튜토리얼을 건너뛰었어요. 별 배치 모드로 자유롭게 풀어 보세요!');
   }
 
   function tutorialExampleSvg(p) {
@@ -2233,13 +2333,13 @@
   function openTutorialExample() {
     var p = PUZZLES[0];
     var lead = HAS_MULTI_STAR
-      ? '한 줄에 ★ 하나! (큰 판은 정해진 수만큼)<br>별끼리 옆·대각선은 안 붙어요.'
-      : '한 줄에 ★ 하나! 색 구역마다 ★ 하나!<br>별끼리 옆·대각선은 안 붙어요.';
+      ? '한 줄에 별 하나! (큰 판은 정해진 수만큼)<br>별끼리 옆·대각선은 안 붙어요.'
+      : '한 줄에 별 하나! 색 구역마다 별 하나!<br>별끼리 옆·대각선은 안 붙어요.';
     var html = '<div class="example-card">' +
       '<div class="modal-head example-head"><img class="modal-arin" src="./assets/arin/arin_wave.png?v=' + APP_VERSION + '" alt="" aria-hidden="true"><h2>이렇게 놓으면 성공!</h2></div>' +
       '<div class="example-board" id="example-board">' + tutorialExampleSvg(p) + '</div>' +
       '<p class="example-lead">' + lead + '</p>' +
-      '<button type="button" class="btn primary block example-go" id="btn-example-go">따라 해 보기 ' + sym('→') + '</button>' +
+      '<button type="button" class="btn primary block example-go" id="btn-example-go">따라 해 보기 ' + ico('gNext') + '</button>' +
       '<button type="button" class="example-skip" id="btn-example-skip">건너뛰기</button>' +
       '</div>';
     openModal(html, false);
@@ -2259,7 +2359,7 @@
     save.tutorialDone = true; persist();
     track('tutorial_skip', { where: 'example' });
     sfx('tap'); setMode('star'); startTimer(); startIdleCheck(); refreshGame();
-    flashToast('튜토리얼을 건너뛰었어요. ★ 배치 모드로 자유롭게 풀어 보세요!');
+    flashToast('튜토리얼을 건너뛰었어요. 별 배치 모드로 자유롭게 풀어 보세요!');
   }
 
   function applyAutoX(starCell) {
@@ -2321,7 +2421,7 @@
         if (game.coach.phase === 'wait') {
           game.coach.phase = 'guiding';
           game.coachPopCells = adjPaws.length ? adjPaws : entry.auto;
-          showCoach('★ 옆·대각선 금지!', 4000);
+          showCoach('별 옆·대각선 금지!', 4000);
         }
         if (game.coach.ringsShown < game.coach.maxRings) {
           var nextRing = pickCoachAnswerCell(p, game.marks, null);
@@ -2412,7 +2512,134 @@
     refreshGame();
   }
 
-  // ── 2단계 힌트 (이유 먼저 → 다음 탭에 배치) ──
+  function isHintFreeStage(puzzle) {
+    return !!(puzzle && !puzzle.isDaily && typeof puzzle.no === 'number' && puzzle.no <= 3);
+  }
+
+  function openHintTicketModal() {
+    var caps = syncAdCaps();
+    var hintCapLeft = Math.max(0, BALANCE.adCaps.hintDaily - caps.hint);
+    var hintCapReached = hintCapLeft <= 0;
+    var noAds = isNoAdsOwned();
+    var cost = BALANCE.dustShop.hintTicketCost;
+    var canAfford = save.starDust >= cost;
+    var adBtnLabel = hintCapReached
+      ? ('오늘 광고 힌트권을 다 받았어요 (' + caps.hint + '/' + BALANCE.adCaps.hintDaily + '회)')
+      : (noAds
+        ? ('광고 제거 적용 중 · 힌트권 1장 받기 (오늘 ' + hintCapLeft + '회 남음)')
+        : ('광고 보고 힌트권 1장 받기 (오늘 ' + hintCapLeft + '회 남음)'));
+    var dustBtnLabel = canAfford
+      ? ('별가루 ' + cost + '개로 교환하기 (보유 ' + save.starDust + '개)')
+      : ('별가루 ' + cost + '개로 교환하기 (보유 ' + save.starDust + '개 · 부족)');
+    var html = '<h2>' + ico('bulb') + ' 힌트권이 없어요</h2>' +
+      '<div class="shop-wallet">' +
+      '<span aria-label="힌트권 ' + save.hintTickets + '장">' + ico('bulb') + ' 힌트권 ' + save.hintTickets + '</span>' +
+      '<span aria-label="별가루 ' + save.starDust + '개">' + ico('sparkle') + ' 별가루 ' + save.starDust + '</span>' +
+      '</div>' +
+      '<p style="margin-top:8px">보유 힌트권 ' + save.hintTickets + '장 · 이유 설명은 무료로 봤어요. 다음 수를 놓으려면 힌트권 1장이 필요해요.</p>' +
+      '<p class="hint-rating-note">힌트 배치는 사용 횟수에 따라 별점에 반영돼요.</p>' +
+      '<p class="shop-msg err hidden" id="hint-modal-msg" role="status" aria-live="polite"></p>' +
+      '<div class="modal-actions modal-actions-col">' +
+      '<button type="button" class="btn ad-reward-btn" id="hint-ad"' + (hintCapReached ? ' disabled' : '') + '>' + ico(noAds ? 'bulb' : 'play') + ' <span id="hint-ad-label">' + adBtnLabel + '</span></button>' +
+      '<button type="button" class="btn primary" id="hint-dust" aria-label="힌트권 1장, 별가루 ' + cost + '개로 교환"' + (canAfford ? '' : ' disabled') + '>' + ico('sparkle') + ' <span id="hint-dust-label">' + dustBtnLabel + '</span></button>' +
+      '<button type="button" class="btn ghost" id="hint-close">닫기</button>' +
+      '</div>';
+    openModal(html, true);
+
+    var msgEl = $('hint-modal-msg');
+    function showHintModalMsg(text) {
+      if (!msgEl) return;
+      msgEl.textContent = text;
+      msgEl.classList.remove('hidden');
+    }
+
+    var hintAdBusy = false;
+    var adBtn = $('hint-ad');
+    if (adBtn) {
+      adBtn.addEventListener('click', function () {
+        if (hintAdBusy || adBtn.disabled) return;
+        var curCaps = syncAdCaps();
+        if (curCaps.hint >= BALANCE.adCaps.hintDaily) {
+          adBtn.disabled = true;
+          var capLbl = $('hint-ad-label');
+          if (capLbl) capLbl.textContent = '오늘 광고 힌트권을 다 받았어요 (' + curCaps.hint + '/' + BALANCE.adCaps.hintDaily + '회)';
+          showHintModalMsg('오늘 광고 힌트권(' + BALANCE.adCaps.hintDaily + '회)을 다 받았어요.');
+          return;
+        }
+        if (isNoAdsOwned()) {
+          curCaps.hint++;
+          save.hintTickets++;
+          persist();
+          track('hint_ticket_ad', { source: 'no_ads', left: save.hintTickets, dailyCount: curCaps.hint });
+          closeModal();
+          refreshGame();
+          sfx('star');
+          flashToast('힌트권을 받았어요! 힌트 버튼을 한 번 더 누르면 배치해요.');
+          return;
+        }
+        if (!Ads) return;
+        hintAdBusy = true;
+        adBtn.disabled = true;
+        var lbl = $('hint-ad-label');
+        if (lbl) lbl.textContent = '광고 불러오는 중…';
+        Ads.showRewarded('hint').then(function (res) {
+          hintAdBusy = false;
+          if (res && res.completed) {
+            var latestCaps = syncAdCaps();
+            if (latestCaps.hint >= BALANCE.adCaps.hintDaily) {
+              adBtn.disabled = true;
+              if (lbl) lbl.textContent = '오늘 광고 힌트권을 다 받았어요 (' + latestCaps.hint + '/' + BALANCE.adCaps.hintDaily + '회)';
+              showHintModalMsg('오늘 광고 힌트권(' + BALANCE.adCaps.hintDaily + '회)을 다 받았어요.');
+              return;
+            }
+            latestCaps.hint++;
+            save.hintTickets++;
+            persist();
+            track('hint_ticket_ad', { source: 'ad', left: save.hintTickets, dailyCount: latestCaps.hint });
+            closeModal();
+            refreshGame();
+            sfx('star');
+            flashToast('힌트권을 받았어요! 힌트 버튼을 한 번 더 누르면 배치해요.');
+          } else {
+            adBtn.disabled = false;
+            if (lbl) lbl.textContent = adBtnLabel;
+            showHintModalMsg('광고를 끝까지 보지 않아 힌트권이 지급되지 않았어요.');
+          }
+        }).catch(function () {
+          hintAdBusy = false;
+          adBtn.disabled = false;
+          if (lbl) lbl.textContent = adBtnLabel;
+          showHintModalMsg('광고를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
+        });
+      });
+    }
+
+    var dustBtn = $('hint-dust');
+    if (dustBtn) {
+      dustBtn.addEventListener('click', function () {
+        if (dustBtn.disabled) return;
+        if (save.starDust < cost) {
+          dustBtn.disabled = true;
+          showHintModalMsg('별가루가 부족해요. (보유 ' + save.starDust + '개 / 필요 ' + cost + '개)');
+          return;
+        }
+        save.starDust -= cost;
+        save.hintTickets++;
+        persist();
+        renderDustHud();
+        track('hint_ticket_dust', { cost: cost, left: save.hintTickets, dustLeft: save.starDust });
+        closeModal();
+        refreshGame();
+        sfx('star');
+        flashToast('힌트권을 받았어요! 힌트 버튼을 한 번 더 누르면 배치해요.');
+      });
+    }
+
+    var closeBtn = $('hint-close');
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+  }
+
+  // ── 2단계 힌트 (이유 먼저 → 다음 탭에 배치 · v0.6.3 힌트권 효용) ──
   function onHintClick() {
     if (!game || game.solved) return;
     sfx('tap');
@@ -2426,27 +2653,33 @@
       return;
     }
     var sig = boardSig();
-    // 1단계: 이유 먼저 (행/열/구역 하이라이트 + 1줄 이유)
+    // 1단계: 이유 먼저 (무료 · 상단 코치 바 한 곳만 표시, 중복 토스트 제거)
     if (!game.pendingHint || game.pendingHint.sig !== sig) {
       var reason = analyzeHintReason(game.puzzle, game.marks, peek, false);
       game.pendingHint = { h: peek, reason: reason, sig: sig };
       game.hintFocus = reason.focus;
-      showCoach(reason.text, 4500);
-      flashToast(reason.text + ' (한 번 더 누르면 배치)');
+      showCoach(reason.text + ' (한 번 더 누르면 배치)', 4500);
       refreshGame();
       return;
     }
-    // 2단계: 실제 배치 (힌트권 우선, 없으면 즉시 배치 또는 목업 광고)
-    var saved = game.pendingHint;
-    game.pendingHint = null;
+    // 2단계: 실제 배치
+    // 튜토리얼 예외(1~3판, 일일 제외): 힌트권 없이 무료 배치 (힌트 사용 횟수·별점 하락 동일 적용)
+    if (isHintFreeStage(game.puzzle)) {
+      var freeSaved = game.pendingHint;
+      game.pendingHint = null;
+      applyHint(freeSaved.h, freeSaved.reason);
+      return;
+    }
     if (save.hintTickets > 0) {
+      var saved = game.pendingHint;
+      game.pendingHint = null;
       save.hintTickets--; persist();
-      track('hint_ticket_used', { left: save.hintTickets });
+      track('hint_ticket_used', { left: save.hintTickets, stage: game.puzzle.no || 0, daily: !!game.isDaily });
       applyHint(saved.h, saved.reason);
       return;
     }
-    // v0.5.0: 별점 힌트 1회 카운트로 직접 배치 (좌절 시점 강제 광고 배제)
-    applyHint(saved.h, saved.reason);
+    // 4판+·일일 힌트권 0장: 배치하지 않고 pendingHint 보존한 채 획득 모달 오픈
+    openHintTicketModal();
   }
 
   function applyHint(preHint, preReason) {
@@ -2735,7 +2968,7 @@
       var cat2 = cats[reward.upgradeCat];
       animCat = cat2;
       html += '<div class="win-cat"><div class="wc-art">' + Cats.svg(cat2, { uid: 'win', animate: true }) + '</div>' +
-        '<div class="wc-name" style="color:' + cat2.color + '">「' + cat2.name + '」 반짝반짝 ' + sym('✦✦') + '</div>' +
+        '<div class="wc-name" style="color:' + cat2.color + '">「' + cat2.name + '」 반짝반짝 ' + sym('\u2726\u2726') + '</div>' +
         '<div class="wc-title">' + cat2.title + ' · 반짝임이 한 단계 올라갔어요!</div></div>';
     } else {
       var cat3 = cats[(Math.max(1, p.no) - 1) % cats.length];
@@ -2750,7 +2983,7 @@
     var mm = Math.floor(game.elapsed / 60), ss = game.elapsed % 60;
     var timeStr = (mm > 0 ? mm + '분 ' : '') + ss + '초';
     var dustAmt = (typeof reward.dustGain === 'number') ? reward.dustGain : BALANCE.dustReward.clear;
-    var bonusTxt = (reward.threeStarBonus > 0) ? ' (' + sym('★★★') + ' 보너스 +' + reward.threeStarBonus + ')' : '';
+    var bonusTxt = (reward.threeStarBonus > 0) ? ' (' + sym('\u2605\u2605\u2605') + ' 보너스 +' + reward.threeStarBonus + ')' : '';
     var capNote = (reward.farmCapReached && dustAmt === 0) ? ' (오늘 반복 상한)' : '';
     html += '<div class="win-rewards"><span id="win-dust-val">' + ico('sparkle') + ' 별가루 +' + dustAmt + bonusTxt + capNote + '</span><span>시간 ' + timeStr + '</span><span>' + ico('flame') + ' 이번 주 ' + save.streak.weekDays.length + '/5일</span></div>';
 
@@ -2786,7 +3019,7 @@
     var hasNext = !reward.isDaily && nextIdx >= 0 && nextIdx < PUZZLES.length;
     html += '<div class="modal-actions">' +
       '<button type="button" class="btn ghost" id="win-home">홈으로</button>' +
-      (hasNext ? '<button type="button" class="btn primary" id="win-next">다음 스테이지 ' + sym('→') + '</button>' : '') +
+      (hasNext ? '<button type="button" class="btn primary" id="win-next">다음 스테이지 ' + ico('gNext') + '</button>' : '') +
       '</div>';
 
     // v0.6.2: 광고 2배는 첫 클리어·일일 첫 클리어만 + 일일 3회 캡 (재클리어/일일 재도전 시 미노출)
@@ -2823,8 +3056,7 @@
         latestCaps.dust2x++;
         save.starDust += dustAmt;
         persist();
-        var hudDust = $('hud-dust-val');
-        if (hudDust) hudDust.textContent = save.starDust;
+        renderDustHud();
         var dustSpan = $('win-dust-val');
         if (dustSpan) dustSpan.innerHTML = ico('sparkle') + ' 별가루 +' + (dustAmt * 2) + ' (2배 완료)';
         winAdBtn.disabled = true;
@@ -2933,10 +3165,10 @@
       '<ul class="rules-list">' +
       '<li><span class="ri">' + ruleSvg('cols') + '</span><span>모든 <b>행 · 열 · 색 구역</b>에 별을 정확히 <b>' + s + '개</b>씩 놓아요. (8×8·10×10 큰 판은 2개)</span></li>' +
       '<li><span class="ri">' + ruleSvg('touch') + '</span><span>별끼리 <b>상하좌우 · 대각</b>으로 붙어 있으면 안 돼요. (주변 8칸은 모두 빈칸)</span></li>' +
-      '<li><span class="ri">' + ruleSvg('dots') + '</span><span>판 <b>줄 끝에 있는 작은 점 ' + sym('●') + '</b>은 그 행·열에 놓인 별 수예요. <b>빨간 점</b>은 별이 너무 많다는 뜻이에요.</span></li>' +
+      '<li><span class="ri">' + ruleSvg('dots') + '</span><span>판 <b>줄 끝에 있는 작은 점 ' + ico('gDot') + '</b>은 그 행·열에 놓인 별 수예요. <b>빨간 점</b>은 별이 너무 많다는 뜻이에요.</span></li>' +
       '<li><span class="ri">' + ruleSvg('ok') + '</span><span>모든 행·열·구역이 딱 맞고 별이 붙지 않으면 <b>클리어!</b> 각 퍼즐의 정답은 <b>단 하나</b>예요.</span></li>' +
       '</ul>' +
-      '<p style="margin-top:10px">별을 놓으면 <b>자동 발자국(×)</b>이 찍혀요(토글로 끌 수 있어요). 힌트는 먼저 <b>이유</b>를 보여 주고, 한 번 더 누르면 배치해요. 잘못 놓은 별 교정은 <b>무료</b>예요.</p>' +
+      '<p style="margin-top:10px">별을 놓으면 <b>자동 발자국(×)</b>이 찍혀요(토글로 끌 수 있어요). 힌트 1단계 <b>이유 보기</b>는 무료, 2단계 <b>배치</b>는 힌트권 1장이 필요해요. <b>1~3판 튜토리얼 구간</b>과 <b>잘못 놓은 별 교정</b>은 무료예요.</p>' +
       '<p>' + ico('heart') + ' 하트는 최대 ' + BALANCE.hearts.max + '개 — 오답·충돌 확정 시 1개 줄지만 <b>1~' + BALANCE.hearts.exemptThroughStage + '판과 일일 퍼즐은 면제</b>예요. <b>' + BALANCE.hearts.recoverMinutes + '분마다 1개씩</b> 자동으로 회복돼요.</p>' +
       '<div class="modal-actions">' +
       (game && game.idx === 0 ? '<button type="button" class="btn ghost" id="rules-tutorial">' + ico('sparkle') + ' 따라 하기</button>' : '') +
@@ -3087,7 +3319,7 @@
         var cat = Cats.list[ci], tw = Math.max(1, save.twinkle[ci] || 0);
         openModal('<div class="win-cat"><div class="wc-art">' + Cats.svg(cat, { uid: 'detail' }) + '</div>' +
           '<div class="wc-name" style="color:' + cat.color + '">「' + cat.name + '」</div>' +
-          '<div class="wc-title">' + cat.title + ' · 반짝임 ' + sym('✦'.repeat(Math.min(tw, 2)) + '✧'.repeat(Math.max(0, 2 - tw))) + '</div></div>' +
+          '<div class="wc-title">' + cat.title + ' · 반짝임 ' + sym('\u2726'.repeat(Math.min(tw, 2)) + '\u2727'.repeat(Math.max(0, 2 - tw))) + '</div></div>' +
           '<p style="text-align:center">' + cat.desc + '</p>' +
           '<div class="modal-actions"><button type="button" class="btn primary" id="cat-close">닫기</button></div>', true);
         $('cat-close').addEventListener('click', closeModal);
@@ -3258,6 +3490,10 @@
     note: note,
     josa: josa,
     maskCatName: maskCatName,
+    sym: sym,
+    openHintTicketModal: openHintTicketModal,
+    isHintFreeStage: isHintFreeStage,
+    updateTimer: updateTimer,
     syncDustFarmDay: syncDustFarmDay,
     syncAdCaps: syncAdCaps,
     storePreview: STORE_PREVIEW,

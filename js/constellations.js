@@ -90,8 +90,9 @@
     var lineOp = dim ? 0.28 : 0.78;
     var starOp = dim ? 0.55 : 1;
     var s = [];
+    var label = dim ? '미해금 고양이 별자리' : (cat.name + ' 별자리');
     s.push('<svg class="constellation-svg' + (opts.animate ? ' draw' : '') + '" viewBox="-6 -4 112 108" width="' +
-      (opts.size ? opts.size : '100%') + '" role="img" aria-label="' + cat.name + ' 별자리">');
+      (opts.size ? opts.size : '100%') + '" role="img" aria-label="' + label + '">');
     s.push('<defs><filter id="glow-' + uid + '" x="-60%" y="-60%" width="220%" height="220%">' +
       '<feGaussianBlur stdDeviation="1.8" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>');
     // 연결선

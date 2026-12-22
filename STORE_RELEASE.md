@@ -1,4 +1,4 @@
-# 스타캣 StarCat — Google Play TWA 출시 절차 & 체크리스트 (v0.6.2)
+# 스타캣 StarCat — Google Play TWA 출시 절차 & 체크리스트 (v0.6.3)
 
 이 문서는 스타캣 PWA를 Google Play(TWA · Trusted Web Activity)로 출시하기 전 수행해야 할 빌드·연동·교체 체크리스트입니다.
 
@@ -45,15 +45,15 @@
 | 친구 초대 서버 | `js/referral.js` | L16 | `CONFIG.verifyEndpoint = ''` → 서버 검증 API URL 1줄 입력 |
 | 개인정보처리방침 | `privacy.html` | L57–L60 | `[확인 필요]` 4곳(사업자명·대표자/CPO·문의 이메일·주소) 실제 정보로 기입 및 AdMob/결제 고지 개정 |
 
-> 주의: 전면 광고(`showInterstitial`)는 `js/app.js`에서 의도적으로 호출하지 않습니다(좌절 시점 강제 전면 0건 정책). 보상형 광고(`heart`, `dust2x`)만 선택형으로 연결되어 있습니다.
+> 주의: 전면 광고(`showInterstitial`)는 `js/app.js`에서 의도적으로 호출하지 않습니다(좌절 시점 강제 전면 0건 정책). 보상형 광고(`heart`, `hint`, `dust2x`)만 선택형으로 연결되어 있습니다.
 
-## 4. 버전 올리는 법 (예: `0.6.1` → `0.6.2`)
+## 4. 버전 올리는 법 (예: `0.6.2` → `0.6.3`)
 
-1. `js/app.js`: `APP_VERSION = '0.6.2'`
-2. `js/remote-data.js`: `APP_VERSION = '0.6.2'`
-3. `js/telemetry.js`: `VERSION = '0.6.2'`
+1. `js/app.js`: `APP_VERSION = '0.6.3'`
+2. `js/remote-data.js`: `APP_VERSION = '0.6.3'`
+3. `js/telemetry.js`: `VERSION = '0.6.3'`
 4. `data/manifest.json`: `appVersion`, `version`, `updatedAt` 갱신
-5. `sw.js`: `VERSION = 'starcat-v0.6.2'` 및 `ASSETS` 쿼리 `?v=0.6.2` 일괄 갱신
-6. `index.html`, `css/style.css`, `manifest.json`, `privacy.html`: 모든 `?v=0.6.1` → `?v=0.6.2` 일괄 치환
-7. `CHANGELOG_v0.6.2.md` 작성 및 `README.md` 버전 갱신
-8. `python3 tests/run_v062_checks.py` (또는 신규 버전 체크) 실행해 precache ≤ 1MB, 24판 유일해, 구버전 캐시버스터 0건 확인
+5. `sw.js`: `VERSION = 'starcat-v0.6.3'` 및 `ASSETS` 쿼리 `?v=0.6.3` 일괄 갱신
+6. `index.html`, `css/style.css`, `manifest.json`, `privacy.html`: 모든 `?v=0.6.2` → `?v=0.6.3` 일괄 치환
+7. `CHANGELOG_v0.6.3.md` 작성 및 `README.md` 버전 갱신
+8. `python3 tests/run_v063_checks.py` (또는 신규 버전 체크) 실행해 precache ≤ 1MB, 24판 유일해, 구버전 캐시버스터 0건 확인

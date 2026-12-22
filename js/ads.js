@@ -1,4 +1,4 @@
-/* StarCat 광고 어댑터 레이어 (v0.6.2 · 선택형 보상형 광고 정식 연결 · 기본값: 목업 어댑터)
+/* StarCat 광고 어댑터 레이어 (v0.6.3 · 선택형 보상형 광고 정식 연결 · 기본값: 목업 어댑터)
  *
  * AdsAdapter 인터페이스 규격:
  *   {
@@ -64,6 +64,16 @@
     return { ov: ov, card: card, close: function () { if (ov.parentNode) ov.parentNode.removeChild(ov); } };
   }
 
+  function orbIcon(name) {
+    if (root.StarCatIcons && typeof root.StarCatIcons.svg === 'function') {
+      return root.StarCatIcons.svg(name, 'glyph');
+    }
+    var path = name === 'gSpark'
+      ? '<path d="M12 2.2 14.5 9.5 21.8 12 14.5 14.5 12 21.8 9.5 14.5 2.2 12 9.5 9.5Z" fill="currentColor"/>'
+      : '<path d="M12 2.4l2.9 6 6.6.9-4.8 4.6 1.2 6.6L12 17.3 6.1 20.5l1.2-6.6-4.8-4.6 6.6-.9Z" fill="currentColor"/>';
+    return '<svg class="sc-icon glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + path + '</svg>';
+  }
+
   // ── 기본 어댑터: 테스트 목업 (오프라인 동작, 외부 SDK 없음) ──
   var MockAdsAdapter = {
     name: 'mock',
@@ -73,7 +83,7 @@
     showRewarded: function (placement, adId) {
       return new Promise(function (resolve) {
         var isDbg = !!CONFIG.debug;
-        var label = placement === 'hint' ? '힌트 1개' : placement === 'dust2x' ? '별가루 2배' : placement === 'heart' ? '하트 +2' : '보상';
+        var label = placement === 'hint' ? '힌트권 1장' : placement === 'dust2x' ? '별가루 2배' : placement === 'heart' ? '하트 +2' : '보상';
         var tagText = isDbg ? '광고 · 테스트 모드' : '광고';
         var screenCopy = isDbg
           ? '보상형 광고 자리<small>실제 AdMob SDK 미연동</small>'
@@ -83,7 +93,7 @@
           : '';
         var overlay = openOverlay(
           '<div class="ad-tag">' + tagText + '</div>' +
-          '<div class="ad-screen"><div class="ad-orb"><span class="sym">★</span></div><div class="ad-copy">' + screenCopy + '</div></div>' +
+          '<div class="ad-screen"><div class="ad-orb">' + orbIcon('gStar') + '</div><div class="ad-copy">' + screenCopy + '</div></div>' +
           '<h3 class="ad-title">' + label + ' 받으려면 광고를 봐요</h3>' +
           '<p class="ad-sub" id="ad-count">광고 시청 중… ' + CONFIG.rewardedSeconds + '초</p>' +
           '<div class="ad-actions">' +
@@ -129,7 +139,7 @@
           : '';
         var overlay = openOverlay(
           '<div class="ad-tag">' + tagText + '</div>' +
-          '<div class="ad-screen big"><div class="ad-orb"><span class="sym">✦</span></div><div class="ad-copy">' + screenCopy + '</div></div>' +
+          '<div class="ad-screen big"><div class="ad-orb">' + orbIcon('gSpark') + '</div><div class="ad-copy">' + screenCopy + '</div></div>' +
           '<p class="ad-sub" id="ad-count2">' + CONFIG.interstitialSeconds + '초 뒤 닫혀요</p>' +
           '<div class="ad-actions"><button type="button" class="btn primary" id="ad-close" disabled>닫기</button></div>' +
           debugNote

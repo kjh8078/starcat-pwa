@@ -1,4 +1,4 @@
-/* StarCat 인앱 결제(Google Play Billing / Digital Goods API) 어댑터 (v0.6.2)
+/* StarCat 인앱 결제(Google Play Billing / Digital Goods API) 어댑터 (v0.6.3)
  *
  * BillingAdapter 인터페이스 규격:
  *   {

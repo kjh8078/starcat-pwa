@@ -6,7 +6,7 @@
  *  - 게임 진행 중(deferPredicate() === true)엔 즉시 덮어쓰지 않고 대기열에 보관 → 다음 스테이지 진입/홈 복귀 시 반영 */
 (function (root) {
   'use strict';
-  var APP_VERSION = '0.6.2';
+  var APP_VERSION = '0.6.3';
   var K_MANIFEST = 'starcat.remote.manifest.v1', K_PUZZLES = 'starcat.remote.puzzles.v1', K_CATS = 'starcat.remote.constellations.v1';
   var status = { source: 'local', version: null, pendingVersion: null, ignoredVersion: null, checkedAt: 0, error: null };
   var pending = null;

@@ -1,6 +1,6 @@
-/* 스타캣 StarCat — 인라인 SVG 아이콘 세트 (v0.6.0)
+/* 스타캣 StarCat — 인라인 SVG 아이콘 세트 (v0.6.3)
  * 밤하늘 배경 위 고시인성 크림(#FFF6E3) + 골드(#FFD86B) 2톤 · 선 굵기 2px↑.
- * 기존 27종 이름·톤 보존 + v0.6.0 신규 4종(play·store·gift·invite) = 총 31종.
+ * 기존 31종 이름·톤 보존 + v0.6.3 currentColor 글리프 아이콘 13종 = 총 44종.
  * 사용: StarCatIcons.svg('heart') → <svg class="sc-icon">…</svg> 문자열 */
 (function (root) {
   'use strict';
@@ -36,11 +36,32 @@
     play: '<rect x="3" y="5" width="18" height="14" rx="3.2" fill="' + S + '" stroke="' + C + '" stroke-width="2.1"/><path d="M10 8.8 15.8 12 10 15.2Z" fill="' + G + '" stroke="' + G + '" stroke-width="1.2" stroke-linejoin="round"/>',
     store: '<path d="M4 9.5 5.4 4.5h13.2L20 9.5" fill="' + S + '" stroke="' + C + '" stroke-width="2.1" stroke-linejoin="round"/><path d="M4 9.5a2.6 2.6 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.6 2.6 0 0 0 5.3 0" fill="none" stroke="' + G + '" stroke-width="2.1" stroke-linecap="round"/><path d="M5.5 11.8v7.7h13v-7.7" fill="' + S + '" stroke="' + C + '" stroke-width="2.1" stroke-linejoin="round"/><rect x="9.6" y="14.2" width="4.8" height="5.3" rx="1" fill="' + G + '"/>',
     gift: '<rect x="3.8" y="9.5" width="16.4" height="11" rx="2" fill="' + S + '" stroke="' + C + '" stroke-width="2.1"/><path d="M3 6.8h18v3H3Z" fill="' + G + '" stroke="' + C + '" stroke-width="1.4" stroke-linejoin="round"/><path d="M12 6.8v13.7" stroke="' + G + '" stroke-width="2.2"/><path d="M12 6.8C10.8 4 7.5 3.6 7.5 5.4c0 1.4 2.4 1.4 4.5 1.4Zm0 0c1.2-2.8 4.5-3.2 4.5-1.4 0 1.4-2.4 1.4-4.5 1.4Z" fill="none" stroke="' + G + '" stroke-width="2" stroke-linejoin="round"/>',
-    invite: '<circle cx="9.2" cy="8.5" r="3.4" fill="' + G + '" stroke="' + C + '" stroke-width="1.5"/><path d="M3.4 19.5a5.8 5.8 0 0 1 11.6 0" fill="' + S + '" stroke="' + C + '" stroke-width="2.1" stroke-linecap="round"/><path d="M17.8 9.2v5.6M15 12h5.6" stroke="' + P + '" stroke-width="2.3" stroke-linecap="round"/>'
+    invite: '<circle cx="9.2" cy="8.5" r="3.4" fill="' + G + '" stroke="' + C + '" stroke-width="1.5"/><path d="M3.4 19.5a5.8 5.8 0 0 1 11.6 0" fill="' + S + '" stroke="' + C + '" stroke-width="2.1" stroke-linecap="round"/><path d="M17.8 9.2v5.6M15 12h5.6" stroke="' + P + '" stroke-width="2.3" stroke-linecap="round"/>',
+    gStar: '<path d="M12 2.4l2.9 6 6.6.9-4.8 4.6 1.2 6.6L12 17.3 6.1 20.5l1.2-6.6-4.8-4.6 6.6-.9Z" fill="currentColor"/>',
+    gStarOutline: '<path d="M12 3.4l2.5 5.2 5.8.8-4.2 4 1 5.8L12 16.4l-5.1 2.8 1-5.8-4.2-4 5.8-.8Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+    gSpark: '<path d="M12 2.2 14.5 9.5 21.8 12 14.5 14.5 12 21.8 9.5 14.5 2.2 12 9.5 9.5Z" fill="currentColor"/>',
+    gSparkOutline: '<path d="M12 3.2 14.2 9.8 20.8 12 14.2 14.2 12 20.8 9.8 14.2 3.2 12 9.8 9.8Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
+    gClose: '<path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+    gBack: '<path d="M19 12H5.5M11.5 6 5.5 12l6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+    gNext: '<path d="M5 12h13.5M12.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+    gCycle: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 4.2V9h-4.8" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>',
+    gUndo: '<path d="M9.2 6.5 4.2 11l5 4.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.8 11h8.7a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>',
+    gCaret: '<path d="M6.5 9.5 12 15.5l5.5-6Z" fill="currentColor"/>',
+    gCheck: '<path d="M4.5 12.6 9.6 17.7 19.5 6.8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
+    gPlay: '<path d="M7.5 5.2 18.8 12 7.5 18.8Z" fill="currentColor"/>',
+    gDot: '<circle cx="12" cy="12" r="5.5" fill="currentColor"/>'
+  };
+  var GLYPHS = {
+    gStar: 1, gStarOutline: 1, gSpark: 1, gSparkOutline: 1, gClose: 1,
+    gBack: 1, gNext: 1, gCycle: 1, gUndo: 1, gCaret: 1, gCheck: 1, gPlay: 1, gDot: 1
   };
   function svg(name, cls) {
     var body = PATHS[name] || PATHS.star;
-    return '<svg class="sc-icon' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + body + '</svg>';
+    var extra = cls ? String(cls) : '';
+    if (GLYPHS[name] && (' ' + extra + ' ').indexOf(' glyph ') === -1) {
+      extra = extra ? ('glyph ' + extra) : 'glyph';
+    }
+    return '<svg class="sc-icon' + (extra ? ' ' + extra : '') + '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + body + '</svg>';
   }
-  root.StarCatIcons = { svg: svg, names: Object.keys(PATHS) };
+  root.StarCatIcons = { svg: svg, names: Object.keys(PATHS), glyphs: Object.keys(GLYPHS) };
 })(typeof self !== 'undefined' ? self : this);

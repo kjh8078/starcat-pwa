@@ -1,18 +1,17 @@
 /* ══════════════════════════════════════════════════════════════
-   스타캣 StarCat v0.6.2 — 밝아진 파스텔 밤하늘 테마 · 고시인성 · 1스크린 홈
+   스타캣 StarCat v0.6.3 — 밝아진 파스텔 밤하늘 테마 · 고시인성 · 1스크린 홈
    ══════════════════════════════════════════════════════════════ */
 @font-face {
   font-family: "StarCat Hand";
-  src: url("../fonts/starcat-hand.woff2?v=0.6.2") format("woff2");
+  src: url("../fonts/starcat-hand.woff2?v=0.6.3") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 
 :root {
-  --font-sym: "Segoe UI Symbol", "Noto Sans Symbols 2", "Noto Sans Symbols", "Apple Symbols", "DejaVu Sans", sans-serif;
-  --font-sans: "Pretendard", "Noto Sans KR", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", Roboto, system-ui, -apple-system, "Segoe UI Symbol", "Noto Sans Symbols 2", sans-serif;
-  --font-hand: "StarCat Hand", "Nanum Pen Script", "Nanum Pen", "Gaegu", "Apple SD Gothic Neo", "Segoe UI Symbol", "Noto Sans Symbols 2", cursive, sans-serif;
+  --font-sans: "Pretendard", "Noto Sans KR", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
+  --font-hand: "StarCat Hand", "Nanum Pen Script", "Nanum Pen", "Gaegu", "Apple SD Gothic Neo", cursive, sans-serif;
   /* 3단 명도 위계: 배경(bg) < 카드(card) < 잠금/강조 윤곽(line) — 밤하늘 톤 유지하며 명도 대폭 상향 */
   --bg-0: #1b1742;
   --bg-1: #26205a;
@@ -55,7 +54,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   outline-offset: 2px;
 }
 .hidden { display: none !important; }
-.sym { font-family: var(--font-sym); font-style: normal; font-weight: 400; line-height: 1; }
 
 .app {
   position: relative;
@@ -258,7 +256,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .hero-pet:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
 .hero-pet-sprite {
   display: block; width: 100%; height: 100%;
-  background-image: url("../assets/arin_sheet.webp?v=0.6.2");
+  background-image: url("../assets/arin_sheet.webp?v=0.6.3");
   background-repeat: no-repeat;
   background-size: 600% 300%;
   background-position: 0% 0%;
@@ -519,8 +517,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 }
 .stage:active { transform: scale(.94); }
 .stage .no { line-height: 1; letter-spacing: -.02em; }
-.stage .rate { font-size: 9px; letter-spacing: 1px; color: var(--gold); height: 10px; }
-.stage .rate .dim { color: rgba(255, 255, 255, .28); }
+.stage .rate { font-size: 9px; color: var(--gold); height: 10px; display: inline-flex; align-items: center; gap: 1px; }
+.stage .rate .dim { opacity: .28; }
 .stage.cleared {
   background: linear-gradient(150deg, rgba(255, 226, 122, .32), rgba(185, 167, 255, .3) 60%, rgba(64, 52, 138, .9));
   border-color: rgba(255, 226, 122, .68);
@@ -583,7 +581,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .cat-card .cc-name { font-family: var(--font-hand); font-weight: 400; font-size: 22px; line-height: 1.15; margin-top: 2px; color: var(--text); }
 .cat-card .cc-title { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.38; word-break: keep-all; }
 .cat-card .cc-tw {
-  font-size: 11.5px; color: var(--gold); letter-spacing: 2px; margin-top: 6px;
+  font-size: 11.5px; color: var(--gold); margin-top: 6px;
+  display: inline-flex; align-items: center; gap: 3px;
   padding: 2px 10px; border-radius: 999px; background: rgba(24, 19, 64, .65); border: 1px solid rgba(255, 226, 122, .34);
 }
 .cat-card.locked {
@@ -923,8 +922,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 @keyframes starGlowPulse { 0%, 100% { opacity: 1; } 50% { opacity: .76; } }
 .win-cat .wc-name { font-family: var(--font-hand); font-weight: 400; font-size: 28px; line-height: 1.2; }
 .win-cat .wc-title { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
-.win-rate { text-align: center; font-size: 26px; letter-spacing: 6px; color: var(--gold); margin: 4px 0 2px; }
-.win-rate .dim { color: rgba(255, 255, 255, .24); }
+.win-rate { text-align: center; font-size: 26px; color: var(--gold); margin: 4px 0 2px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.win-rate .dim { opacity: .24; }
 .win-rewards { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
 .win-rewards span {
   display: inline-flex; align-items: center; gap: 4px;
@@ -980,7 +979,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .shop-item .si-buy:not(.store-buy) .sc-icon path,
 .shop-item .si-buy:not(.store-buy) .sc-icon circle,
 #heart-dust .sc-icon path,
-#heart-dust .sc-icon circle { fill: currentColor; }
+#heart-dust .sc-icon circle,
+#hint-dust .sc-icon path,
+#hint-dust .sc-icon circle { fill: currentColor; }
 .shop-wallet { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
 .shop-wallet span {
   display: inline-flex; align-items: center; gap: 4px;
@@ -1006,7 +1007,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .shop-msg.info { color: var(--gold) !important; border-color: rgba(255, 226, 122, .55); }
 .shop-msg.err { color: var(--danger) !important; border-color: rgba(255, 123, 151, .58); }
 
-/* v0.6.2 보상형 광고 버튼 · 스토어 상품 · 친구 초대 모달 (Floor: 대비≥4.5:1 · 타깃≥40px · 390px 무스크롤) */
+/* v0.6.3 보상형 광고 버튼 · 스토어 상품 · 친구 초대 · 힌트권 모달 (Floor: 대비≥4.5:1 · 타깃≥40px · 390px 무스크롤) */
 .modal-actions-col { flex-direction: column; }
 .win-ad-row { margin: 8px 0 0; }
 .win-ad-row .ad-reward-btn {
@@ -1049,7 +1050,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .store-toggle-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .store-toggle-text b { font-size: 13px; font-weight: 800; color: var(--muted); }
 .store-toggle-text small { font-size: 11px; font-weight: 600; color: var(--muted); opacity: .88; }
-.store-caret { flex: 0 0 auto; font-size: 12px; color: var(--muted); transition: transform .18s; }
+.store-caret { flex: 0 0 auto; font-size: 14px; color: var(--muted); display: inline-flex; align-items: center; transition: transform .18s; }
 .store-toggle.open .store-caret { transform: rotate(180deg); }
 .store-info { margin-top: 6px; padding: 8px 10px; border-radius: 12px; background: rgba(24, 18, 64, .62); border: 1px solid var(--line); }
 .store-info .store-sub { margin: 0 !important; }
@@ -1133,7 +1134,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .ad-tag { display: inline-block; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; color: #23184f; background: var(--gold); border-radius: 999px; padding: 4px 10px; margin-bottom: 10px; }
 .ad-screen { border-radius: 18px; border: 1px solid var(--line); background: radial-gradient(circle at 30% 25%, rgba(146, 122, 255, .52), rgba(22, 16, 62, .92)); padding: 20px 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .ad-screen.big { padding: 36px 12px; }
-.ad-orb { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; font-family: var(--font-sym); font-size: 28px; background: radial-gradient(circle at 35% 30%, #fff6c9, #ffc94d 60%, #b47b00); color: #4a2f00; box-shadow: 0 0 30px rgba(255, 226, 122, .55); animation: orb 1.8s ease-in-out infinite; }
+.ad-orb { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; font-size: 28px; background: radial-gradient(circle at 35% 30%, #fff6c9, #ffc94d 60%, #b47b00); color: #4a2f00; box-shadow: 0 0 30px rgba(255, 226, 122, .55); animation: orb 1.8s ease-in-out infinite; }
 @keyframes orb { 50% { transform: translateY(-4px) scale(1.04); } }
 .ad-copy { font-family: var(--font-hand); font-weight: 400; font-size: 22px; line-height: 1.2; }
 .ad-copy small { display: block; font-family: var(--font-sans); font-weight: 600; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
@@ -1257,6 +1258,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .shop-wallet .sc-icon, .win-rewards .sc-icon, .si-buy .sc-icon { width: 18px; height: 18px; }
 .streak-pill .sc-icon, .wk-freeze .sc-icon { width: 16px; height: 16px; }
 h2 .sc-icon { width: 24px; height: 24px; }
+.sc-icon.glyph { width: 1em; height: 1em; vertical-align: -0.12em; }
+.sc-icon.glyph.dim { opacity: .28; }
+.hint-rating-note { margin: 4px 0 0 !important; font-size: 12px !important; color: var(--muted) !important; }
 
 /* 반응형: 소형폰(≤360px·높이 ≤660px) · 390×844 · Fold 펼침(≥720px / 884px) */
 @media (max-width: 360px), (max-height: 670px) {
